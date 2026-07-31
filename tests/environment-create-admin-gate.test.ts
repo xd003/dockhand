@@ -12,6 +12,11 @@ import { registerAuthorizeFake } from './helpers/authorize-fake';
 // carries every audit export a test needs (git-repository-deploy-gate mocks the same set).
 mock.module('$lib/server/audit', () => ({ auditEnvironment: async () => {}, auditGitRepository: async () => {} }));
 mock.module('$lib/server/subprocess-manager', () => ({ refreshSubprocessEnvironments: () => {} }));
+// Loads the real Docker client; these tests stop before host detection anyway.
+mock.module('$lib/server/environment-docker-validation', () => ({
+	connectionInputFromRequest: (input: unknown) => input,
+	findDuplicateDockerEnvironment: async () => ({ ok: true })
+}));
 
 let ctx: { authEnabled: boolean; isAuthenticated: boolean; isAdmin: boolean; isEnterprise: boolean };
 let created: unknown[];

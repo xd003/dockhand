@@ -8,7 +8,9 @@ import { registerDbFake } from './helpers/db-fake';
 import { registerAuthorizeFake } from './helpers/authorize-fake';
 
 // Neither module is imported for real by any other test file, so replacing them is safe.
-mock.module('$lib/server/audit', () => ({ auditEnvironment: async () => {} }));
+// The first mock of a specifier fixes its exports for the whole run, so the audit fake
+// carries every audit export a test needs (git-repository-deploy-gate mocks the same set).
+mock.module('$lib/server/audit', () => ({ auditEnvironment: async () => {}, auditGitRepository: async () => {} }));
 mock.module('$lib/server/subprocess-manager', () => ({ refreshSubprocessEnvironments: () => {} }));
 
 let ctx: { authEnabled: boolean; isAuthenticated: boolean; isAdmin: boolean; isEnterprise: boolean };

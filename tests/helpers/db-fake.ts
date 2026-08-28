@@ -60,6 +60,8 @@ const KNOWN_EXPORTS = [
 	'appendScheduleExecutionLog',
 	'getGitStack',
 	'getGitRepository',
+	'getFullGitStacksByRepositoryId',
+	'getGitMigrationState',
 	'getGitCredential',
 	'updateGitRepository',
 	'updateGitStack',

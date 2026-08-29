@@ -535,6 +535,7 @@
 	$effect(() => { onLintClickRef = onLintClick; });
 
 
+
 	const updateLintEffect = StateEffect.define<LintMarker[]>();
 	const currentLintField = StateField.define<LintMarker[]>({
 		create: () => lintMarkers,

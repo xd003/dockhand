@@ -507,10 +507,11 @@
 	<!-- Environment selector. Hidden on env-independent views (templates, activity,
 	     backups, schedules, audit, settings, profile), which depend on no selected env. -->
 	{#if showEnvPicker}
-	<div class="relative env-dropdown">
+	<div class="relative env-dropdown min-w-0 max-md:flex-1 max-w-[min(55vw,28rem)] md:max-w-none md:shrink-0">
 		<button
+			type="button"
 			onclick={() => (showDropdown = !showDropdown)}
-			class="flex items-center gap-1.5 -ml-1 px-1 py-1 rounded-md hover:bg-muted transition-colors cursor-pointer"
+			class="flex max-md:w-full items-center gap-1.5 -ml-1 px-1 py-1 rounded-md hover:bg-muted transition-colors cursor-pointer min-w-0"
 		>
 			{#if scopeActive}
 				<Server class="{iconSizeLargeClass()} text-primary" />
@@ -524,21 +525,21 @@
 				</span>
 			{:else if hostInfo?.environment && Number(hostInfo.environment.id) === Number(currentEnvId)}
 				<EnvironmentIcon icon={hostInfo.environment.icon || 'globe'} envId={hostInfo.environment.id} class="{iconSizeLargeClass()} text-primary" />
-				<span class="font-medium text-foreground">{hostInfo.environment.name}</span>
+					<span class="font-medium text-foreground truncate min-w-0">{hostInfo.environment.name}</span>
 			{:else if currentEnvId && envList.length > 0}
 				{@const currentEnv = envList.find(e => Number(e.id) === Number(currentEnvId))}
 				{#if currentEnv}
 					<EnvironmentIcon icon={currentEnv.icon || 'globe'} envId={currentEnv.id} class="{iconSizeLargeClass()} text-primary" />
-					<span class="font-medium text-foreground">{currentEnv.name}</span>
+					<span class="font-medium text-foreground truncate min-w-0">{currentEnv.name}</span>
 				{:else}
 					<Globe class="{iconSizeLargeClass()} text-muted-foreground" />
-					<span class="font-medium text-foreground">{m.hostinfo_select_environment()}</span>
+					<span class="font-medium text-foreground truncate min-w-0">{m.hostinfo_select_environment()}</span>
 				{/if}
 			{:else}
 				<Globe class="{iconSizeLargeClass()} text-muted-foreground" />
-				<span class="font-medium text-foreground">{m.hostinfo_no_environments()}</span>
+					<span class="font-medium text-foreground truncate min-w-0">{m.hostinfo_no_environments()}</span>
 			{/if}
-			<ChevronDown class="{iconSizeClass()}" />
+			<ChevronDown class="{iconSizeClass()} shrink-0" />
 		</button>
 
 		{#if showDropdown && envList.length > 0}
@@ -708,95 +709,96 @@
 	{#if scopeActive}
 		<!-- Multi-env scope: the single host's details do not apply, so show which
 		     environments are selected as pills instead. -->
-		<span class="text-border">|</span>
+		<span class="shrink-0 text-border max-md:hidden">|</span>
 		<EnvScopePills envs={scopedEnvs} onopen={() => (showDropdown = true)} />
 	{:else if hostInfo}
-		<span class="text-border">|</span>
+		<span class="shrink-0 text-border max-md:hidden">|</span>
 
 		<!-- Hostname / IP (#962) — first info segment after the env dropdown.
 		     Hidden on narrow viewports to keep the strip readable. -->
 		{#if hostLabel}
-			<div class="hidden xl:flex items-center gap-1" title={m.hostinfo_hostname_ip_title()}>
-				<Server class="{iconSizeClass()}" />
+			<div class="hidden xl:flex items-center gap-1.5 shrink-0 whitespace-nowrap" title={m.hostinfo_hostname_ip_title()}>
+				<Server class="{iconSizeClass()} shrink-0" />
 				<span>{hostLabel}</span>
 			</div>
-			<span class="hidden xl:inline text-border">|</span>
+			<span class="hidden xl:inline shrink-0 text-border">|</span>
 		{/if}
 
 		<!-- Platform/OS -->
-		<span class="hidden md:inline">{hostInfo.platform} {hostInfo.arch}</span>
+		<span class="hidden md:inline shrink-0 whitespace-nowrap">{hostInfo.platform} {hostInfo.arch}</span>
 
-		<span class="hidden md:inline text-border">|</span>
+		<span class="hidden md:inline shrink-0 text-border">|</span>
 
 		<!-- Docker version -->
-		<span class="hidden md:inline">Docker {hostInfo.dockerVersion}</span>
+		<span class="hidden md:inline shrink-0 whitespace-nowrap">Docker {hostInfo.dockerVersion}</span>
 
-		<span class="hidden md:inline text-border">|</span>
+		<span class="hidden md:inline shrink-0 text-border">|</span>
 
 		<!-- Connection type -->
-		<div class="hidden md:flex items-center gap-1">
+		<div class="hidden md:flex items-center gap-1.5 shrink-0 whitespace-nowrap">
 			{#if hostInfo.environment?.connectionType === 'hawser-standard'}
-				<Route class="{iconSizeClass()}" />
+				<Route class="{iconSizeClass()} shrink-0" />
 				<span>Hawser (standard){hostInfo.environment.hawserVersion ? ` ${hostInfo.environment.hawserVersion}` : ''}</span>
 			{:else if hostInfo.environment?.connectionType === 'hawser-edge'}
-				<UndoDot class="{iconSizeClass()}" />
+				<UndoDot class="{iconSizeClass()} shrink-0" />
 				<span>Hawser (edge){hostInfo.environment.hawserVersion ? ` ${hostInfo.environment.hawserVersion}` : ''}</span>
 			{:else}
-				<Icon iconNode={whale} class="{iconSizeClass()}" />
+				<Icon iconNode={whale} class="{iconSizeClass()} shrink-0" />
 				<span>Socket</span>
 			{/if}
 		</div>
 
-		<span class="hidden md:inline text-border">|</span>
+		<span class="hidden md:inline shrink-0 text-border">|</span>
 
 		<!-- CPU cores -->
 		{#if hostInfo.cpus > 0}
-			<span class="hidden lg:inline">{m.hostinfo_cpu_cores({ count: hostInfo.cpus })}</span>
-			<span class="hidden lg:inline text-border">|</span>
+			<span class="hidden lg:inline shrink-0 whitespace-nowrap">{m.hostinfo_cpu_cores({ count: hostInfo.cpus })}</span>
+			<span class="hidden lg:inline shrink-0 text-border">|</span>
 		{/if}
 
 		<!-- Memory -->
 		{#if hostInfo.totalMemory > 0}
-			<span class="hidden lg:inline">{formatBytes(hostInfo.totalMemory)} RAM</span>
-			<span class="hidden lg:inline text-border">|</span>
+			<span class="hidden lg:inline shrink-0 whitespace-nowrap">{formatBytes(hostInfo.totalMemory)} RAM</span>
+			<span class="hidden lg:inline shrink-0 text-border">|</span>
 		{/if}
 
 		<!-- Disk usage - only show when data is available (hide on timeout/error) -->
 		{#if diskUsage && !diskUsageLoading}
-			<div class="hidden xl:flex items-center gap-1">
-				<HardDrive class="{iconSizeClass()}" />
+			<div class="hidden xl:flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+				<HardDrive class="{iconSizeClass()} shrink-0" />
 				<span>{formatBytes(totalDiskUsage())}</span>
 			</div>
-			<span class="hidden xl:inline text-border">|</span>
+			<span class="hidden xl:inline shrink-0 text-border">|</span>
 		{/if}
 
 		<!-- Uptime - hidden for direct remote connections without Hawser -->
 		{#if hostInfo.uptime > 0}
-			<div class="hidden xl:flex items-center gap-1">
-				<Clock class="{iconSizeClass()}" />
+			<div class="hidden xl:flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+				<Clock class="{iconSizeClass()} shrink-0" />
 				<span>{formatUptime(hostInfo.uptime)}</span>
 			</div>
-			<span class="hidden xl:inline text-border">|</span>
+			<span class="hidden xl:inline shrink-0 text-border">|</span>
 		{/if}
 	{/if}
 
 	<!-- Clock, plus the Live indicator while the page relies on a live stream: green when
 	     every stream it uses is connected, hidden on pages that use none. -->
 	{#if hostInfo || scopeActive}
-		<span class="text-border">|</span>
+		<span class="shrink-0 text-border max-sm:hidden">|</span>
 		<div
-			class="flex items-center gap-2 shrink-0 {$liveStatus === 'live' ? 'text-emerald-500' : 'text-muted-foreground'}"
+			class="flex items-center gap-2 shrink-0 whitespace-nowrap {$liveStatus === 'live' ? 'text-emerald-500' : 'text-muted-foreground'}"
 			title={$liveStatus === 'idle' ? undefined : $liveStatus === 'live' ? m.hostinfo_live_connected() : m.hostinfo_live_disconnected()}
+			aria-label={$liveStatus === 'idle' ? undefined : $liveStatus === 'live' ? m.hostinfo_live_connected() : m.hostinfo_live_disconnected()}
 		>
 			<span
-				class="text-muted-foreground tabular-nums"
+				class="text-muted-foreground tabular-nums max-sm:hidden"
 				title={m.hostinfo_clock_title({ timezone: currentTimezone, time: formatClock(lastUpdated, currentTimezone) })}
 			>{formatClock(now, currentTimezone)}</span>
 			{#if $liveStatus === 'live'}
-				<Wifi class="{iconSizeLargeClass()}" />
-				<span class="font-medium">{m.hostinfo_live()}</span>
+				<Wifi class="{iconSizeLargeClass()} shrink-0" />
+				<span class="font-medium max-sm:sr-only">{m.hostinfo_live()}</span>
 			{:else if $liveStatus === 'connecting'}
-				<WifiOff class="{iconSizeLargeClass()}" />
+				<WifiOff class="{iconSizeLargeClass()} shrink-0" />
 			{/if}
 		</div>
 	{/if}

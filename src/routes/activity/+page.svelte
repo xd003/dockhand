@@ -8,6 +8,7 @@
 	import { SearchInput } from '$lib/components/ui/search-input';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import {
 		RefreshCw,
 		Calendar,
@@ -31,7 +32,8 @@
 		FileX,
 		Heart,
 		Wifi,
-		Radio
+		Radio,
+		EllipsisVertical
 	} from 'lucide-svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { currentEnvironment, environments as environmentsStore } from '$lib/stores/environment';
@@ -264,6 +266,12 @@
 		} finally {
 			clearingActivity = false;
 			showClearConfirm = false;
+		}
+	}
+
+	function requestClearActivity() {
+		if (!$appSettings.confirmDestructive || window.confirm('Clear the entire activity log?')) {
+			clearActivity();
 		}
 	}
 
@@ -648,7 +656,7 @@
 
 <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
 	<!-- Header (title + filters all ride in the top bar; nothing renders in-body here). -->
-	<PageHeader icon={Activity} title={m.nav_activity()} count={visibleEnd > 0 ? `${visibleStart}-${visibleEnd}` : undefined} total={total > 0 ? total : undefined} countClass="min-w-32">
+	<PageHeader icon={Activity} title={m.nav_activity()} count={visibleEnd > 0 ? `${visibleStart}-${visibleEnd}` : undefined} total={total > 0 ? total : undefined} countClass="min-w-0 md:min-w-32">
 			<Badge variant="outline" class="gap-1.5 {($appSettings.eventCollectionMode || 'stream') === 'stream' ? 'text-green-500 border-green-500/50' : 'text-amber-500 border-amber-500/50'}">
 				{#if ($appSettings.eventCollectionMode || 'stream') === 'stream'}
 					<Wifi class="w-3 h-3" />
@@ -662,7 +670,7 @@
 			</Badge>
 		<div class="flex items-center gap-2">
 			<!-- Container name search -->
-			<SearchInput bind:value={filterContainerName} placeholder={m.activity_filter_container_placeholder()} class="h-8 w-36 text-sm" />
+			<SearchInput bind:value={filterContainerName} placeholder="Search containers..." class="h-11 w-full text-sm md:h-8 md:w-36" />
 
 			<!-- Action filter -->
 			<MultiSelectFilter
@@ -670,6 +678,7 @@
 				options={actionOptions}
 				placeholder={m.activity_filter_action()}
 				pluralLabel={m.activity_filter_actions_plural()}
+				width="w-full data-[size=sm]:h-11 md:w-auto md:data-[size=sm]:h-8"
 				defaultIcon={Activity}
 			/>
 
@@ -681,7 +690,7 @@
 					value={filterEnvironmentId !== null ? String(filterEnvironmentId) : undefined}
 					onValueChange={(v) => filterEnvironmentId = v ? parseInt(v) : null}
 				>
-					<Select.Trigger size="sm" class="w-44 text-sm">
+					<Select.Trigger size="sm" class="w-full text-sm data-[size=sm]:h-11 md:w-44 md:data-[size=sm]:h-8">
 						{#if selectedEnv}
 							<EnvironmentIcon icon={selectedEnv.icon || 'globe'} envId={selectedEnv.id} class="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
 						{:else}
@@ -721,7 +730,7 @@
 					}
 				}}
 			>
-				<Select.Trigger size="sm" class="w-44 text-sm">
+				<Select.Trigger size="sm" class="w-full text-sm data-[size=sm]:h-11 md:w-44 md:data-[size=sm]:h-8">
 					<Calendar class="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
 					<span class="truncate">
 						{#if selectedDatePreset === 'custom'}
@@ -744,28 +753,29 @@
 
 			<!-- Custom date inputs -->
 			{#if selectedDatePreset === 'custom'}
-				<DatePicker bind:value={filterFromDate} placeholder={m.activity_date_from()} class="h-8 w-28" />
-				<DatePicker bind:value={filterToDate} placeholder={m.activity_date_to()} class="h-8 w-28" />
+				<DatePicker bind:value={filterFromDate} placeholder={m.activity_date_from()} class="h-11 w-full md:h-8 md:w-28" />
+				<DatePicker bind:value={filterToDate} placeholder={m.activity_date_to()} class="h-11 w-full md:h-8 md:w-28" />
 			{/if}
 
 			<!-- Clear filters -->
 			<Button
 				variant="outline"
 				size="sm"
-				class="h-8 px-2"
+				class="hidden h-8 px-2 md:inline-flex"
 				onclick={clearFilters}
 				disabled={!hasActiveFilters}
+				aria-label="Clear filters"
 				title={m.activity_clear_filters()}
 			>
 				<X class="w-3.5 h-3.5" />
 			</Button>
 
-			<Button variant="outline" size="sm" onclick={() => { hasMore = true; fetchEvents(false); }} disabled={loading}>
+			<Button variant="outline" size="sm" class="hidden md:inline-flex" onclick={() => { hasMore = true; fetchEvents(false); }} disabled={loading} aria-label="Refresh activity">
 				<RefreshCw class="w-3.5 h-3.5 {loading ? 'animate-spin' : ''}" />
 			</Button>
 
 			{#if $canAccess('activity', 'delete')}
-				<ConfirmPopover
+				<div class="hidden md:block"><ConfirmPopover
 					localized
 					bind:open={showClearConfirm}
 					action={m.activity_confirm_action_clear()}
@@ -779,11 +789,11 @@
 					unstyled
 				>
 					{#snippet children({ open })}
-						<Button variant="outline" size="sm" disabled={clearingActivity || total === 0}>
+						<Button variant="outline" size="sm" disabled={clearingActivity || total === 0} aria-label="Clear activity log">
 							<Trash2 class="w-3.5 h-3.5" />
 						</Button>
 					{/snippet}
-				</ConfirmPopover>
+				</ConfirmPopover></div>
 			{/if}
 		</div>
 	</PageHeader>
@@ -797,6 +807,8 @@
 			keyField="id"
 			gridId="activity"
 			virtualScroll
+			rowHeight={33}
+			mobileRowHeight={174}
 			hasMore={hasMore}
 			onLoadMore={loadMoreEvents}
 			onVisibleRangeChange={handleVisibleRangeChange}

@@ -62,6 +62,11 @@
 	let prefsLoaded = $state(false);
 	const mobileWatcher = new IsMobile();
 	const isMobile = $derived.by(() => mobileWatcher.current);
+	let dashboardRef = $state<HTMLDivElement | null>(null);
+	let dashboardWidth = $state(0);
+	let dashboardResizeObserver: ResizeObserver | null = null;
+	const compactDashboard = $derived(dashboardWidth > 0 ? dashboardWidth < 768 : isMobile);
+	const dashboardCols = $derived(Math.max(1, Math.min(GRID_COLS, Math.floor((dashboardWidth + 10) / 310))));
 
 	// Dashboard lock and view mode from preferences
 	let locked = $state(false);
@@ -114,16 +119,18 @@
 							id: env.id,
 							name: env.name,
 							host: env.host,
-							port: env.port,
-							icon: env.icon || 'globe',
-							socketPath: env.socketPath,
-							collectActivity: false,
-							collectMetrics: true,
-							connectionType: env.connectionType || 'socket',
-							labels: [],
+									port: env.port,
+									icon: env.icon || 'globe',
+									socketPath: env.socketPath,
+									collectActivity: false,
+									collectMetrics: true,
+									connectionType: env.connectionType || 'socket',
+									updateCheckEnabled: false,
+									updateCheckAutoUpdate: false,
+									labels: [],
 							scannerEnabled: false,
 							online: undefined,
-							containers: { total: 0, running: 0, stopped: 0, paused: 0, restarting: 0, unhealthy: 0, pendingUpdates: 0 },
+							containers: { total: 0, running: 0, stopped: 0, paused: 0, restarting: 0, unhealthy: 0, pendingUpdates: 0, pinnedDigest: 0, newerVersion: 0 },
 							images: { total: 0, totalSize: 0 },
 							volumes: { total: 0, totalSize: 0 },
 							containersSize: 0,
@@ -241,6 +248,21 @@
 	});
 	const orderedGridItems = $derived.by(() => {
 		return [...filteredGridItems].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+	});
+	const layoutLocked = $derived(dashboardCols < GRID_COLS);
+	const responsiveGridItems = $derived.by(() => {
+		if (dashboardCols >= GRID_COLS) return filteredGridItems;
+		let x = 0;
+		let y = 0;
+		let rowHeight = 1;
+		return orderedGridItems.map((item) => {
+			const w = Math.min(item.w, dashboardCols);
+			if (x + w > dashboardCols) { x = 0; y += rowHeight; rowHeight = 1; }
+			const result = { ...item, x, y, w };
+			x += w;
+			rowHeight = Math.max(rowHeight, item.h);
+			return result;
+		});
 	});
 
 	// AbortController for SSE stream cleanup
@@ -469,18 +491,20 @@
 											id: env.id,
 											stats: {
 												id: env.id,
-												name: env.name,
-												host: env.host,
-												port: env.port,
-												icon: env.icon,
-												socketPath: env.socketPath,
-												collectActivity: env.collectActivity ?? false,
-												collectMetrics: env.collectMetrics ?? true,
-												connectionType: env.connectionType || 'socket',
-												labels: env.labels || [],
+											name: env.name,
+											host: env.host,
+											port: env.port,
+											icon: env.icon,
+											socketPath: env.socketPath,
+											collectActivity: env.collectActivity ?? false,
+											collectMetrics: env.collectMetrics ?? true,
+											connectionType: env.connectionType || 'socket',
+											updateCheckEnabled: false,
+											updateCheckAutoUpdate: false,
+											labels: env.labels || [],
 												scannerEnabled: false,
 												online: undefined, // undefined = connecting, false = offline, true = online
-												containers: { total: 0, running: 0, stopped: 0, paused: 0, restarting: 0, unhealthy: 0, pendingUpdates: 0 },
+												containers: { total: 0, running: 0, stopped: 0, paused: 0, restarting: 0, unhealthy: 0, pendingUpdates: 0, pinnedDigest: 0, newerVersion: 0 },
 												images: { total: 0, totalSize: 0 },
 												volumes: { total: 0, totalSize: 0 },
 												containersSize: 0,
@@ -951,6 +975,10 @@
 
 	let destroyed = false;
 	onMount(async () => {
+		if (dashboardRef) {
+			dashboardResizeObserver = new ResizeObserver(([entry]) => { dashboardWidth = entry.contentRect.width; });
+			dashboardResizeObserver.observe(dashboardRef);
+		}
 		// Listen for tab visibility changes to reconnect when user returns
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		// Chrome 77+ Page Lifecycle API - fires when frozen tab is resumed
@@ -1002,6 +1030,7 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		dashboardResizeObserver?.disconnect();
 		// Remove visibility change listeners
 		document.removeEventListener('visibilitychange', handleVisibilityChange);
 		document.removeEventListener('resume', handleVisibilityChange);
@@ -1038,15 +1067,15 @@
 	});
 </script>
 
-<div class="flex flex-col gap-4 h-full overflow-auto pb-4">
+	<div bind:this={dashboardRef} class="@container/dashboard flex flex-col gap-4 h-full min-w-0 overflow-auto pb-4">
 	<!-- Header -->
 	<div class="shrink-0 flex flex-wrap justify-between items-center gap-3 min-h-8">
-		<div class="flex items-center gap-4">
+		<div class="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
 			<PageHeader icon={LayoutGrid} title={m.dashboard_environments_title()} count={tiles.length} />
 
 			<!-- Label filter toggles (only show if there are labels) -->
 			{#if allLabels.length > 0}
-				<div class="flex items-center gap-1.5">
+				<div class="flex max-w-full flex-wrap items-center gap-1.5">
 					<button
 						type="button"
 						class="px-2.5 py-1 text-xs font-medium rounded transition-colors {filterLabels.length === 0
@@ -1073,15 +1102,16 @@
 			{/if}
 		</div>
 
-		<div class="flex items-center gap-1">
+		<div class="flex flex-wrap items-center gap-1">
 			<!-- Search + connection filter: shown in both grid and list views. -->
-			<div class="flex items-center gap-2 mr-2">
-				<SearchInput bind:value={listSearchQuery} placeholder={m.dashboard_search_environments()} class="h-8 w-52 text-sm" />
+			<div class="flex w-full sm:w-auto flex-wrap items-center gap-2 mr-2">
+				<SearchInput bind:value={listSearchQuery} placeholder={m.dashboard_search_environments()} class="h-8 w-full sm:w-52 text-sm" />
 				<MultiSelectFilter
 					bind:value={listConnectionFilter}
 					options={connectionOptions}
 					placeholder={m.dashboard_all_connections()}
 					pluralLabel={m.dashboard_connections_plural()}
+					width="w-full sm:w-auto"
 					defaultIcon={Plug}
 				/>
 				{#if searchConnectionActive}
@@ -1092,7 +1122,7 @@
 			<!-- Add environment button -->
 			<button
 				onclick={() => goto('/settings?tab=environments&new=true')}
-				class="p-1.5 rounded hover:bg-muted transition-colors"
+				class="responsive-touch-target inline-flex items-center justify-center rounded p-1.5 hover:bg-muted transition-colors"
 				title={m.dashboard_add_environment()}
 			>
 				<Plus class="w-4 h-4" />
@@ -1103,7 +1133,7 @@
 				<button
 					onclick={toggleLocked}
 					disabled={filterLocked}
-					class="p-1.5 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+					class="responsive-touch-target inline-flex items-center justify-center rounded p-1.5 hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 					title={locked || filterLocked ? m.dashboard_unlock_tiles() : m.dashboard_lock_tiles()}
 				>
 					{#if locked || filterLocked}
@@ -1120,7 +1150,7 @@
 					{#snippet child({ props })}
 						<button
 							{...props}
-							class="p-1.5 rounded hover:bg-muted transition-colors"
+							class="responsive-touch-target inline-flex items-center justify-center rounded p-1.5 hover:bg-muted transition-colors"
 							title={m.dashboard_layout_options()}
 						>
 							<LayoutTemplate class="w-4 h-4" />
@@ -1155,7 +1185,7 @@
 			<!-- Refresh button -->
 			<button
 				onclick={() => fetchStatsStreaming(true)}
-				class="p-1.5 rounded hover:bg-muted transition-colors"
+				class="responsive-touch-target inline-flex items-center justify-center rounded p-1.5 hover:bg-muted transition-colors"
 				title={m.dashboard_refresh()}
 				disabled={refreshing}
 			>
@@ -1203,7 +1233,7 @@
 			</Button>
 		</div>
 	{:else}
-		{#if isMobile}
+		{#if compactDashboard}
 			<div class="flex flex-col gap-3">
 				{#each orderedGridItems as item (item.id)}
 					{@const tile = getTileById(item.id)}
@@ -1214,16 +1244,22 @@
 								<EnvironmentTileSkeleton
 									name={tile.info?.name}
 									host={tile.info?.host}
-									width={2}
+									width={1}
 									height={Math.max(item.h, 2)}
 								/>
 							</div>
 						{:else if tile.stats}
 							<!-- Show actual tile with data -->
-							<div class="w-full cursor-pointer" onclick={() => handleTileClick(tile.stats!.id)}>
+							<div
+								class="w-full cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								tabindex="0"
+								role="button"
+								onclick={() => handleTileClick(tile.stats!.id)}
+								onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), handleTileClick(tile.stats!.id))}
+							>
 								<EnvironmentTile
 									stats={tile.stats}
-									width={2}
+									width={1}
 									height={Math.max(item.h, 2)}
 									oneventsclick={() => handleEventsClick(tile.stats!.id)}
 									ondiskclick={(key) => handleDiskClick(tile.stats!.id, key)}
@@ -1237,16 +1273,16 @@
 		{:else}
 			<!-- Custom Draggable Grid -->
 			<DraggableGrid
-				items={filteredGridItems}
-				cols={GRID_COLS}
+				items={responsiveGridItems}
+				cols={dashboardCols}
 				rowHeight={GRID_ROW_HEIGHT}
 				gap={10}
 				minW={1}
 				maxW={2}
 				minH={1}
 				maxH={4}
-				locked={locked || filterLocked}
-				onchange={handleGridChange}
+				locked={locked || filterLocked || layoutLocked}
+				onchange={layoutLocked ? undefined : handleGridChange}
 				onitemclick={handleTileClick}
 			>
 				{#snippet children({ item })}
@@ -1257,12 +1293,12 @@
 							<EnvironmentTileSkeleton
 								name={tile.info?.name}
 								host={tile.info?.host}
-								width={item.w}
+								width={dashboardCols <= 2 ? Math.max(item.w, 2) : item.w}
 								height={item.h}
 							/>
 						{:else if tile.stats}
 							<!-- Show actual tile with data -->
-							<EnvironmentTile stats={tile.stats} width={item.w} height={item.h} oneventsclick={() => handleEventsClick(tile.stats!.id)} ondiskclick={(key) => handleDiskClick(tile.stats!.id, key)} />
+							<EnvironmentTile stats={tile.stats} width={dashboardCols <= 2 ? Math.max(item.w, 2) : item.w} height={item.h} oneventsclick={() => handleEventsClick(tile.stats!.id)} ondiskclick={(key) => handleDiskClick(tile.stats!.id, key)} />
 						{/if}
 					{/if}
 				{/snippet}

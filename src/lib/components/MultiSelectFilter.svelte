@@ -19,6 +19,7 @@
 		pluralLabel?: string;
 		width?: string;
 		defaultIcon?: IconComponent;
+		iconOnly?: boolean;
 	}
 
 	let {
@@ -27,7 +28,8 @@
 		placeholder,
 		pluralLabel,
 		width = 'w-auto',
-		defaultIcon
+		defaultIcon,
+		iconOnly = false
 	}: Props = $props();
 
 	// Control dropdown open state
@@ -62,21 +64,34 @@
 </script>
 
 <Select.Root type="multiple" bind:value bind:open>
-	<Select.Trigger size="sm" class="{width} max-w-full shrink-0 text-sm overflow-hidden">
+	<Select.Trigger
+		size="sm"
+		aria-label={iconOnly ? placeholder : undefined}
+		title={iconOnly ? displayLabel() : undefined}
+		class={iconOnly
+			? 'relative size-11 p-0 justify-center overflow-visible [&>svg:last-child]:hidden'
+			: `${width} max-w-full shrink-0 text-sm overflow-hidden`}
+	>
 		{#if hasIcons || defaultIcon}
 			{@const opt = singleOption()}
 			{@const IconComponent = opt?.icon || defaultIcon}
 			{#if IconComponent}
-				<svelte:component this={IconComponent} class="w-3.5 h-3.5 mr-1.5 {opt?.color || 'text-muted-foreground'} shrink-0" />
+				<svelte:component this={IconComponent} class="w-3.5 h-3.5 {iconOnly ? '' : 'mr-1.5'} {opt?.color || 'text-muted-foreground'} shrink-0" />
 			{/if}
 		{/if}
-		<!-- An invisible copy of the placeholder shares one grid cell with the label: the w-auto trigger is as wide as the placeholder in the current locale, whatever is selected; a longer label truncates (full text in the title). -->
-		<span class="grid min-w-0 max-w-48 flex-1 grid-cols-[minmax(0,max-content)] overflow-hidden text-left">
-			<span class="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">{placeholder}</span>
-			<span class="col-start-1 row-start-1 w-0 min-w-full truncate {value.length === 0 ? 'text-muted-foreground' : ''}" title={value.length > 0 ? displayLabel() : ''}>
-				{displayLabel()}
+		{#if !iconOnly}
+			<!-- An invisible copy of the placeholder shares one grid cell with the label: the w-auto trigger is as wide as the placeholder in the current locale, whatever is selected; a longer label truncates (full text in the title). -->
+			<span class="grid min-w-0 max-w-48 flex-1 grid-cols-[minmax(0,max-content)] overflow-hidden text-left">
+				<span class="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">{placeholder}</span>
+				<span class="col-start-1 row-start-1 w-0 min-w-full truncate {value.length === 0 ? 'text-muted-foreground' : ''}" title={value.length > 0 ? displayLabel() : ''}>
+					{displayLabel()}
+				</span>
 			</span>
-		</span>
+		{:else if value.length > 0}
+			<span class="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+				{value.length}
+			</span>
+		{/if}
 	</Select.Trigger>
 	<Select.Content align="start">
 		{#if value.length > 0}

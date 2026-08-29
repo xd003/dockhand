@@ -131,10 +131,11 @@
 	<!-- Title (into the top bar) plus a refresh action forwarded alongside it. -->
 	<PageHeader icon={LibraryBig} title={m.nav_templates()} count={loading ? undefined : filteredTemplates.length} showConnection={false}>
 		<button
-			class="p-1 rounded hover:bg-muted transition-colors"
+			class="inline-flex size-11 items-center justify-center rounded hover:bg-muted transition-colors md:size-auto md:p-1"
 			onclick={() => fetchTemplates(true)}
 			disabled={loading}
 			title={m.templates_refresh()}
+			aria-label={m.templates_refresh()}
 		>
 			{#if loading}
 				<Loader2 class="w-3.5 h-3.5 animate-spin text-emerald-500" />
@@ -147,11 +148,11 @@
 	<!-- Browse / Sources: the Settings tab styling, but only two tabs, so sized to their
 	     content and left-aligned rather than stretched across the row. -->
 	<Tabs.List class="inline-flex h-auto gap-1 p-1 shrink-0 self-start">
-		<Tabs.Trigger value="browse" class="flex items-center gap-1.5 px-3">
+		<Tabs.Trigger value="browse" class="flex items-center gap-1.5 px-3 max-md:min-h-11">
 			<Package class="w-4 h-4" />
 			{m.templates_tab_browse()}
 		</Tabs.Trigger>
-		<Tabs.Trigger value="sources" class="flex items-center gap-1.5 px-3">
+		<Tabs.Trigger value="sources" class="flex items-center gap-1.5 px-3 max-md:min-h-11">
 			<Settings2 class="w-4 h-4" />
 			{m.templates_tab_sources()}
 		</Tabs.Trigger>
@@ -160,12 +161,12 @@
 	{#if activeTab === 'browse'}
 		<!-- Filter bar -->
 		<div class="shrink-0 flex flex-wrap items-center gap-2">
-			<div class="relative">
+			<div class="relative max-sm:w-full">
 				<Search class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
 				<Input
 					type="text"
 					placeholder={m.templates_search_placeholder()}
-					class="pl-9 w-64 h-8 text-sm"
+					class="pl-9 w-64 h-8 text-sm max-sm:h-11 max-sm:w-full"
 					bind:value={searchQuery}
 					onkeydown={(e) => e.key === 'Escape' && (searchQuery = '')}
 				/>
@@ -174,7 +175,7 @@
 			<!-- Category filter -->
 			{#if allCategories.length > 0}
 				<Select.Root type="multiple" bind:value={selectedCategories}>
-					<Select.Trigger size="sm" class="w-44 text-sm">
+					<Select.Trigger size="sm" class="w-44 text-sm data-[size=sm]:h-11 max-sm:flex-1 max-sm:min-w-40 md:data-[size=sm]:h-8">
 						<span class="truncate">
 							{#if selectedCategories.length === 0}
 								{m.templates_filter_all_categories()}
@@ -196,7 +197,7 @@
 			<!-- Source filter -->
 			{#if allSources.length > 1}
 				<Select.Root type="multiple" bind:value={selectedSources}>
-					<Select.Trigger size="sm" class="w-48 text-sm">
+					<Select.Trigger size="sm" class="w-48 text-sm data-[size=sm]:h-11 max-sm:flex-1 max-sm:min-w-40 md:data-[size=sm]:h-8">
 						<span class="truncate">
 							{#if selectedSources.length === 0}
 								{m.templates_filter_all_sources()}

@@ -442,10 +442,11 @@
 	<title>{m.profile_page_title()}</title>
 </svelte:head>
 
-<div class="container mx-auto p-6">
-	<div class="flex items-center gap-3 mb-6 empty:mb-0">
+<!-- The layout already supplies py-2 px-3; p-6 on top of it double-padded phones. -->
+<div class="container mx-auto p-6 max-md:p-0">
+	<div class="flex flex-wrap items-center gap-3 mb-6 empty:mb-0">
 		<PageHeader icon={User} title={m.profile_title()} showConnection={false}>
-			<span class="text-muted-foreground text-sm">{m.profile_subtitle()}</span>
+			<span class="text-muted-foreground text-sm max-md:w-full">{m.profile_subtitle()}</span>
 		</PageHeader>
 	</div>
 

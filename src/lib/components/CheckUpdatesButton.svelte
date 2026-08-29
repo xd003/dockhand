@@ -45,9 +45,10 @@
 		onCheckingChange?: (checking: boolean) => void;
 		/** The most containers one environment in scope has (the current one in single-env mode). Sizes the progress counter up front so it holds one width for the whole run. */
 		maxEnvTotal?: number;
+		menuItem?: boolean;
 	}
 
-	let { envId, envIds, hasPendingUpdates = false, containerIds, onComplete, onStart, onAllComplete, onCheckingChange, maxEnvTotal }: Props = $props();
+	let { envId, envIds, hasPendingUpdates = false, containerIds, onComplete, onStart, onAllComplete, onCheckingChange, maxEnvTotal, menuItem = false }: Props = $props();
 
 	const multiEnvCount = $derived(envIds?.length ?? 0);
 	// Digits of the container counter for the run: known up front from maxEnvTotal, otherwise it
@@ -259,11 +260,11 @@
 <Button
 	bind:ref={btnEl}
 	size="sm"
-	variant="outline"
+	variant={menuItem ? 'ghost' : 'outline'}
 	onclick={checkForUpdates}
 	disabled={status === 'checking'}
 	title={m.updates_check_title()}
-	class="relative overflow-hidden"
+	class={menuItem ? 'relative h-11 w-full justify-start overflow-hidden rounded-sm px-2 shadow-none' : 'relative overflow-hidden'}
 >
 	<!-- Invisible copies of the widest counter and the widest idle label share one grid cell with the content, so the button keeps one width through the whole run. -->
 	<span class="grid place-items-center">

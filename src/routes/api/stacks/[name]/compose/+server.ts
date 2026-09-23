@@ -5,6 +5,7 @@ import { deployPullPolicy } from '$lib/server/compose-args';
 import { authorize } from '$lib/server/authorize';
 import { isValidStackName } from '$lib/server/stack-name-guard';
 import { createJobResponse } from '$lib/server/sse';
+import { validateComposePathsInput, validateComposeContentsInput } from '$lib/server/compose-files';
 import { createRunRecorder } from '$lib/server/deploy-run-record';
 import { hashComposeContent, hashEnvFingerprint } from '$lib/server/deploy-run-record-core';
 import { deniesEnvScope } from '$lib/server/env-scope';
@@ -55,8 +56,11 @@ export const GET: RequestHandler = async ({ params, url, cookies }) => {
 		return json({
 			content: result.content,
 			hash: stackFileHash(result.content ?? ''),
+			composeContents: result.composeContents ?? null,
 			stackDir: result.stackDir,
 			composePath: result.composePath,
+			composePaths: result.composePaths?.length ? result.composePaths : null,
+			composePathsExplicit: result.composePathsExplicit ?? false,
 			envPath: result.envPath,
 			suggestedEnvPath: result.suggestedEnvPath
 		});
@@ -73,7 +77,7 @@ export const GET: RequestHandler = async ({ params, url, cookies }) => {
  * description: Every accepted PUT persists the compose content; with restart it also redeploys. Supports moving the compose/env to a new path and binding a secret provider. With `expectedHash` (the `hash` from GET) nothing is written and the answer is 409 when the compose file on disk no longer matches it; without it the file is written as before. The answer (or the job result with restart) carries the `hash` of the saved file.
  * path: name:string The stack name
  * query: env:integer Environment id the stack belongs to
- * body: {content:string!, expectedHash:string, composePath:string, envPath:string, oldComposePath:string, oldEnvPath:string, moveFromDir:string, restart:boolean, secretProviderId:integer, pull:boolean, respectPullPolicy:boolean, build:boolean, pullBase:boolean, forceRecreate:boolean}
+ * body: {content:string!, expectedHash:string, composePath:string, composePaths:array<string>, composeContents:object, envPath:string, oldComposePath:string, oldEnvPath:string, moveFromDir:string, restart:boolean, secretProviderId:integer, pull:boolean, respectPullPolicy:boolean, build:boolean, pullBase:boolean, forceRecreate:boolean}
  * resp-200: {success:boolean!, hash:string}
  * resp-400: Invalid request (e.g. missing content, expectedHash or secretProviderId of the wrong type)
  * resp-403: Permission denied (needs stacks:edit; binding a secret provider also needs secrets:view), or the environment is missing or out of scope (Enterprise non-admin)
@@ -102,11 +106,26 @@ export const PUT: RequestHandler = async ({ params, request, url, cookies }) => 
 
 	try {
 		const body = await request.json();
-		const { content, expectedHash, restart = false, composePath, envPath, moveFromDir, oldComposePath, oldEnvPath, secretProviderId, pull, respectPullPolicy, build, pullBase, forceRecreate } = body;
+		const { content, expectedHash, composeContents, restart = false, composePath, composePaths, envPath, moveFromDir, oldComposePath, oldEnvPath, secretProviderId, pull, respectPullPolicy, build, pullBase, forceRecreate } = body;
 
 		if (!content || typeof content !== 'string') {
 			return json({ error: 'Compose file content is required' }, { status: 400 });
 		}
+
+		const composePathsError = validateComposePathsInput(composePaths, { allowAbsolutePrimary: true });
+		if (composePathsError) return json({ error: composePathsError }, { status: 400 });
+
+		const composeContentsError = validateComposeContentsInput(composeContents);
+		if (composeContentsError) return json({ error: composeContentsError }, { status: 400 });
+
+		// composePaths[0] is the primary compose file. When the client sends
+		// both, they must agree; when only composePaths is sent, normalize the
+		// primary from it so persisted state can't diverge.
+		const primaryFromPaths = Array.isArray(composePaths) && composePaths.length > 0 ? composePaths[0] : undefined;
+		if (composePath && primaryFromPaths && composePath !== primaryFromPaths) {
+			return json({ error: 'composePath must match composePaths[0] (the primary compose file)' }, { status: 400 });
+		}
+		const effectiveComposePath = composePath || primaryFromPaths;
 
 		if (
 			'secretProviderId' in body &&
@@ -141,8 +160,8 @@ export const PUT: RequestHandler = async ({ params, request, url, cookies }) => 
 		const savedHash = stackFileHash(content);
 
 		// Build options object for custom paths, move operation, file renames, and secret provider binding
-		const pathOptions = (composePath || envPath !== undefined || moveFromDir || oldComposePath || oldEnvPath || secretProviderId !== undefined)
-			? { composePath, envPath, moveFromDir, oldComposePath, oldEnvPath, secretProviderId }
+		const pathOptions = (effectiveComposePath || composePaths || envPath !== undefined || moveFromDir || oldComposePath || oldEnvPath || composeContents || secretProviderId !== undefined)
+			? { composePath: effectiveComposePath, composePaths, composeContents, envPath, moveFromDir, oldComposePath, oldEnvPath, secretProviderId }
 			: undefined;
 
 		// Persist the submitted content on EVERY accepted PUT, whether or not path fields came
@@ -224,6 +243,7 @@ export const PUT: RequestHandler = async ({ params, request, url, cookies }) => 
 						// tradeoff, not a bug.
 						pullPolicy: deployPullPolicy(pullOpt, respectPullPolicy),
 						composePath: composeInfo.composePath || undefined,
+						composePaths: composeInfo.composePaths,
 						envPath: composeInfo.envPath || undefined,
 						onLine: (line) => send('progress', { type: 'line', line })
 					});

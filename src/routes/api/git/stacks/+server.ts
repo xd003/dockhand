@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import {
@@ -14,6 +15,7 @@ import {
 } from '$lib/server/db';
 import { deployGitStack } from '$lib/server/git';
 import { chooseRepositoryForNewStack } from '$lib/server/git-repo-choice-core';
+import { firstComposePathOutsideDir, validateComposePathsInput } from '$lib/server/compose-files';
 import { authorize } from '$lib/server/authorize';
 import { filterByAccessibleEnv } from '$lib/server/env-scope-filter';
 import { registerSchedule } from '$lib/server/scheduler';
@@ -68,7 +70,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
  * @openapi
  * summary: Create a git-deployed stack (from an existing repo or new repo url/branch)
  * description: With `url` instead of `repositoryId`, a repository record named after the stack (or `repoName`) is created; when a record with that name that no stack uses points at the same URL and credential (for example left by a deleted stack), it is reused and a different `branch` becomes the stack's own branch; a record with that name in use or for another URL makes the new one `<name>-2`, `<name>-3` and so on.
- * body: {stackName:string!, environmentId:integer, repositoryId:integer, url:string, branch:string, credentialId:integer, repoName:string, composePath:string, envFilePath:string, contextDir:string, secretProviderId:integer, webhookEnabled:boolean, webhookSecret:string, takeOverExternalStack:boolean}
+ * body: {stackName:string!, environmentId:integer, repositoryId:integer, url:string, branch:string, credentialId:integer, repoName:string, composePath:string, composePaths:array<string>, envFilePath:string, contextDir:string, secretProviderId:integer, webhookEnabled:boolean, webhookSecret:string, takeOverExternalStack:boolean}
  * resp-400: Invalid stack name, or secretProviderId is not a number/null
  * resp-403: Permission denied (needs stacks:create; binding a secret provider also needs secrets:view), or the environment is missing or out of scope (Enterprise non-admin)
  * resp-409: A stack with this name already exists in the environment
@@ -133,6 +135,22 @@ export const POST: RequestHandler = async (event) => {
 		// A secret is mandatory when the webhook is enabled.
 		if (webhookConfigRequiresSecret(!!data.webhookEnabled, !!data.webhookSecret?.trim(), allowSecretlessWebhook())) {
 			return json({ error: 'A webhook secret is required when the webhook is enabled' }, { status: 400 });
+		}
+
+		const composePathsError = validateComposePathsInput(data.composePaths);
+		if (composePathsError) return json({ error: composePathsError }, { status: 400 });
+
+		// A default single-file stack leaves composePaths unset, so standard
+		// adjacent override files retain Docker Compose's automatic discovery.
+		const composePaths = Array.isArray(data.composePaths) && data.composePaths.length > 0
+			? data.composePaths
+			: null;
+		const composePath = composePaths?.[0] ?? (data.composePath || 'compose.yaml');
+		// Deploys copy only the context dir (default: the primary's dir), so every
+		// additional file must live inside it.
+		const outsidePath = composePaths && firstComposePathOutsideDir(composePaths, data.contextDir || dirname(composePath));
+		if (outsidePath) {
+			return json({ error: `Compose file "${outsidePath}" must be inside the stack's source directory` }, { status: 400 });
 		}
 
 		// Either repositoryId or new repo details (url, branch) must be provided
@@ -201,7 +219,8 @@ export const POST: RequestHandler = async (event) => {
 				: branchOverride
 					? { branch: branchOverride }
 					: {}),
-			composePath: data.composePath || 'compose.yaml',
+			composePath,
+			composePaths,
 			envFilePath: data.envFilePath || null,
 			autoUpdate: data.autoUpdate || false,
 			autoUpdateSchedule: data.autoUpdateSchedule || 'daily',

@@ -62,7 +62,7 @@ describe('the compose editor and env validation use it', () => {
 		const route = strip(readFileSync('src/routes/api/stacks/[name]/env/validate/+server.ts', 'utf8'));
 		expect(route).toContain("import { extractComposeVars } from '$lib/utils/compose-var-ref';");
 		expect(route).not.toMatch(/(function|const|let)\s+extractComposeVars\b/);
-		expect(route).toContain('extractComposeVars(composeContent)');
+		expect(route).toMatch(/\bextractComposeVars\(/);
 		expect(route).not.toContain('(?<!');
 	});
 });

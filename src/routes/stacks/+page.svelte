@@ -182,6 +182,7 @@
 	let editingStackOwn = $state(false);
 	let stackModalReadonly = $state(false);
 	let stackModalGitInfo = $state<{ commit?: string; url?: string; branch?: string } | null>(null);
+	let stackModalSource = $state<{ sourceType: string; repository?: { url?: string; branch?: string } | null; gitStack?: { lastCommit?: string | null } | null } | null>(null);
 	let editingGitStack = $state<any>(null);
 	// The environment the git modal operates in (the row's env in the multi view).
 	let editingGitStackEnvId = $state<number | null>(null);
@@ -1841,6 +1842,18 @@
 		editingStackEnvId = envOf(stack);
 		editingStackOwn = !!stack.ownStack;
 		stackModalReadonly = false;
+		stackModalSource = getStackSource(stack);
+		stackModalGitInfo = null;
+		showEditModal = true;
+	}
+
+	function viewStack(stack: Row) {
+		editingStackName = stack.name;
+		editingStackEnvId = envOf(stack);
+		editingStackOwn = !!stack.ownStack;
+		stackModalReadonly = true;
+		stackModalSource = getStackSource(stack);
+		stackModalGitInfo = null;
 		showEditModal = true;
 	}
 
@@ -1849,6 +1862,7 @@
 		editingStackEnvId = envOf(stack);
 		stackModalReadonly = true;
 		const src = getStackSource(stack);
+		stackModalSource = src;
 		// Effective branch: per-stack override wins, else repository default
 		// (shared with the server-side resolver in src/lib/git-stack-branch.ts).
 		const eff = effectiveStackBranch(src?.gitStack ?? null, src?.repository ?? undefined);
@@ -2569,7 +2583,8 @@
 							onclick={(e) => {
 								e.stopPropagation();
 								if (source.sourceType === 'git') viewGitStack(stack as Row);
-								else editStack(stack as Row);
+								else if (source.sourceType === 'external' && $canAccess('stacks', 'edit')) editStack(stack as Row);
+								else viewStack(stack as Row);
 							}}
 						>
 							{stack.name}
@@ -2737,7 +2752,11 @@
 								</span>
 							</Tooltip.Trigger>
 							<Tooltip.Content>
-								{m.stacks_list_source_untracked_hint()}
+								{#if $canAccess('stacks', 'edit')}
+									{m.stacks_list_source_untracked_hint()}
+								{:else}
+									Compose file location unknown. An editor can locate the compose file with the edit action.
+								{/if}
 							</Tooltip.Content>
 						</Tooltip.Root>
 					{/if}
@@ -2773,7 +2792,7 @@
 						{@const extraCount = paths.length - 1}
 						<Tooltip.Root>
 							<Tooltip.Trigger class="block max-w-full overflow-hidden text-left">
-								<span class="text-xs text-muted-foreground block truncate">
+								<span class="text-xs text-muted-foreground truncate block">
 									{dirPath}
 									{#if extraCount > 0}
 										<span class="text-blue-500 ml-1">+{extraCount} more</span>
@@ -3765,12 +3784,14 @@
 	ownStack={editingStackOwn}
 	readonly={stackModalReadonly}
 	gitInfo={stackModalGitInfo}
+	stackSource={stackModalSource}
 	onClose={() => {
 		showEditModal = false;
 		editingStackName = '';
 		editingStackOwn = false;
 		stackModalReadonly = false;
 		stackModalGitInfo = null;
+		stackModalSource = null;
 		reloadTags();
 	}}
 	onConvertToGit={editStackConvertHandler}

@@ -43,23 +43,27 @@ import { parseSnapshotLsEntries } from './browse-core';
  * updates the files); otherwise it is unlinked like a conversion to local, and the stack
  * becomes an internal stack.
  */
-async function registerRestoredStack(stackName: string, envId: number | null, dir: string, composeFileName: string, keepGitLink: boolean): Promise<'git' | 'internal'> {
+async function registerRestoredStack(stackName: string, envId: number | null, dir: string, composeFileName: string, keepGitLink: boolean, composePaths?: string[]): Promise<'git' | 'internal'> {
 	const { join } = await import('path');
 	const { existsSync } = await import('fs');
 	const { upsertStackSource, getGitStackByName } = await import('../db');
 	const composePath = join(dir, composeFileName);
 	const gitStack = await getGitStackByName(stackName, envId);
 	if (gitStack && keepGitLink) {
-		await upsertStackSource({ stackName, environmentId: envId, sourceType: 'git', gitRepositoryId: gitStack.repositoryId, gitStackId: gitStack.id, composePath });
+		await upsertStackSource({ stackName, environmentId: envId, sourceType: 'git', gitRepositoryId: gitStack.repositoryId, gitStackId: gitStack.id, composePath, composePaths });
 		return 'git';
 	}
 	if (gitStack) {
 		const { unlinkGitStack } = await import('../git-stack-unlink');
 		await unlinkGitStack(gitStack, composePath);
+		if (composePaths) {
+			const envPath = existsSync(join(dir, '.env')) ? join(dir, '.env') : null;
+			await upsertStackSource({ stackName, environmentId: envId, sourceType: 'internal', composePath, composePaths, envPath });
+		}
 		return 'internal';
 	}
 	const envPath = existsSync(join(dir, '.env')) ? join(dir, '.env') : null;
-	await upsertStackSource({ stackName, environmentId: envId, sourceType: 'internal', composePath, envPath });
+	await upsertStackSource({ stackName, environmentId: envId, sourceType: 'internal', composePath, composePaths, envPath });
 	return 'internal';
 }
 
@@ -654,6 +658,21 @@ async function collectMetadata(
 			// this walk over Dockhand's local mirror only records the listing (lstat, no content
 			// read), skipping compose bind dirs that are captured as their own /volumes/<key>.
 			const { STACKDIR_VOLUME_KEY } = await import('./stackdir-plan');
+			// Ordered multi-file set (primary first), relative to the captured
+			// stack dir, so restore can re-register and redeploy the FULL set
+			// instead of only the primary compose file. A file outside the stack
+			// dir can't be captured 1:1 — reject the backup instead of silently
+			// downgrading restore to a materially different single-file stack.
+			// Only a configured list is recorded: auto-discovered overrides live in
+			// the captured dir and are rediscovered on restore.
+			if (compose.composePathsExplicit && compose.composePaths && compose.composePaths.length > 1) {
+				const captureDir = dirname(compose.composePath);
+				const relPaths = compose.composePaths.map((p) => relative(captureDir, p));
+				if (!relPaths.every((p) => p && !p.startsWith('..'))) {
+					throw new Error(`stack "${targetName}" uses Compose files outside the stack directory (${compose.composePaths.join(', ')}); multi-file backup requires every configured file inside the stack dir`);
+				}
+				stackInfo.composePaths = relPaths;
+			}
 			{
 				try {
 					const { relativeBindDirsFromCompose, isUnderRelDir, isLoadBearingStackFile } = await import('./stackfile-filter');
@@ -990,6 +1009,9 @@ function restorePorts(destination: any, access: { isEnterprise: boolean; canAcce
 			if (!composeFileName) {
 				throw new Error('snapshot has no recorded compose filename; cannot redeploy this stack');
 			}
+			// Ordered additional compose files captured with the snapshot (relative
+			// to the stack dir, primary first). Absent on older snapshots.
+			const relComposePaths = meta?.stack?.composePaths ?? [];
 
 			const stackDir = await getStackDir(name, envId ?? undefined);
 			const destination = await loadDest(destId);
@@ -1025,8 +1047,17 @@ function restorePorts(destination: any, access: { isEnterprise: boolean; canAcce
 					return wrote && existsSync(composePath);
 				},
 				register: async () => {
-					const sourceType = await registerRestoredStack(name, envId ?? null, stackDir, composeFileName, keepGitLink);
-					log(`registered as ${sourceType}: composePath=${composePath}`);
+					// Defense in depth: the metadata parser rejects traversing paths,
+					// but the metadata is untrusted input — re-check before anything
+					// gets registered and executed outside the stack dir.
+					const { firstComposePathOutsideDir } = await import('../compose-files');
+					const escaping = firstComposePathOutsideDir(relComposePaths, '');
+					if (escaping) {
+						throw new Error(`snapshot composePaths entry "${escaping}" escapes the stack dir; refusing to register`);
+					}
+					const absComposePaths = relComposePaths.length > 0 ? relComposePaths.map((rel) => join(stackDir, rel)) : undefined;
+					const sourceType = await registerRestoredStack(name, envId ?? null, stackDir, composeFileName, keepGitLink, absComposePaths);
+					log(`registered as ${sourceType}: composePath=${composePath} composePaths=${absComposePaths?.length ?? 1}`);
 				},
 				deploy: async () => {
 					// Deliberately does NOT create a stack_deploy run record: this call goes
@@ -1042,7 +1073,7 @@ function restorePorts(destination: any, access: { isEnterprise: boolean; canAcce
 						? relativeBindsRestored(readFileSync(composePath, 'utf8'), stackDir, restoredBinds)
 						: [];
 					if (keepOnHost.length) log(`leaving the restored bind(s) as they are on the host: [${keepOnHost.join(', ')}]`);
-					const r = await redeployStackFromDir(name, stackDir, composeFileName, envId ?? undefined, keepOnHost);
+					const r = await redeployStackFromDir(name, stackDir, composeFileName, envId ?? undefined, relComposePaths, keepOnHost);
 					if (!r.success) throw new Error(r.error || 'docker compose up failed');
 				}
 			});
@@ -1061,11 +1092,23 @@ function restorePorts(destination: any, access: { isEnterprise: boolean; canAcce
 			// redeploy" is impossible. Only when we know the canonical dir + compose name.
 			if (wrote && envId !== undefined) {
 				try {
-					const { join } = await import('path');
+					const { isAbsolute, join, resolve } = await import('path');
 					const { existsSync } = await import('fs');
-					const composeFileName = (await getSnapshotMetadata(destId, snapId))?.stack?.composeFileName;
+					const { isPathUnderRoot } = await import('../stack-path-utils');
+					const meta = await getSnapshotMetadata(destId, snapId);
+					const composeFileName = meta?.stack?.composeFileName;
+					const relComposePaths = meta?.stack?.composePaths ?? [];
 					if (composeFileName && existsSync(join(targetPath, composeFileName))) {
-						await registerRestoredStack(stackName, envId ?? null, targetPath, composeFileName, keepGitLink);
+						const resolvedTarget = resolve(targetPath);
+						const absComposePaths = relComposePaths.length > 0
+							? relComposePaths.map((rel) => {
+								if (isAbsolute(rel)) throw new Error(`absolute compose path in snapshot metadata: ${rel}`);
+								const path = resolve(resolvedTarget, rel);
+								if (!isPathUnderRoot(path, resolvedTarget)) throw new Error(`compose path outside restored stack directory: ${rel}`);
+								return path;
+							})
+							: undefined;
+						await registerRestoredStack(stackName, envId ?? null, targetPath, composeFileName, keepGitLink, absComposePaths);
 					}
 				} catch (e) {
 					console.log(`[Restore] register-managed failed for "${stackName}": ${e instanceof Error ? e.message : String(e)}`);

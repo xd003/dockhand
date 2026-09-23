@@ -34,6 +34,8 @@
 		onScanDirectory?: (path: string) => void;
 		/** For adopt mode: show loading state on scan button */
 		scanning?: boolean;
+		/** Directory-listing endpoint. Defaults to the host filesystem API. */
+		apiUrl?: string;
 		onSelect: (path: string, name: string) => void;
 		onClose: () => void;
 		/** Optional content rendered inline after the title (e.g. an environment picker). */
@@ -52,12 +54,14 @@
 		onFilePreview,
 		onScanDirectory,
 		scanning = false,
+		apiUrl = '/api/system/files',
 		onSelect,
 		onClose,
 		headerExtra
 	}: Props = $props();
 
 	let currentPath = $state<string | null>(null);
+	let parentPath = $state<string | null>(null);
 	let entries = $state<FileEntry[]>([]);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
@@ -86,10 +90,10 @@
 
 	// Load directory when dialog opens
 	$effect(() => {
-		if (open && !currentPath) {
+		if (open && currentPath === null) {
 			// Wait a tick for the panel to load, then use first location or initialPath
 			setTimeout(() => {
-				const firstLocation = recentLocationsPanel?.getFirstLocation();
+				const firstLocation = apiUrl === '/api/system/files' ? recentLocationsPanel?.getFirstLocation() : null;
 				loadDirectory(firstLocation || initialPath);
 			}, 50);
 		}
@@ -104,7 +108,8 @@
 		error = null;
 
 		try {
-			const res = await fetch(`/api/system/files?path=${encodeURIComponent(path)}`);
+			const separator = apiUrl.includes('?') ? '&' : '?';
+			const res = await fetch(`${apiUrl}${separator}path=${encodeURIComponent(path)}`);
 			const data = await res.json();
 
 			if (!res.ok) {
@@ -113,6 +118,7 @@
 			}
 
 			currentPath = data.path;
+			parentPath = data.parent ?? null;
 			entries = data.entries;
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.stacks_fs_load_directory_failed();
@@ -153,10 +159,9 @@
 	function handleGoUp() {
 		if (!currentPath || currentPath === '/') return;
 
-		const parent = currentPath.replace(/\/[^/]+$/, '') || '/';
 		selectedPath = null;
 		selectedName = null;
-		loadDirectory(parent);
+		loadDirectory(parentPath ?? '/');
 	}
 
 	function handleConfirm() {
@@ -306,11 +311,13 @@
 
 		<div class="flex-1 overflow-hidden flex {isAdoptMode ? 'min-h-0' : ''}">
 			<!-- Recent locations sidebar -->
-			<RecentLocationsPanel
-				bind:this={recentLocationsPanel}
-				{currentPath}
-				onSelect={handleRecentSelect}
-			/>
+			{#if apiUrl === '/api/system/files'}
+				<RecentLocationsPanel
+					bind:this={recentLocationsPanel}
+					{currentPath}
+					onSelect={handleRecentSelect}
+				/>
+			{/if}
 
 			<!-- Main browser area -->
 			<div class="flex-1 flex flex-col min-h-0">
@@ -326,7 +333,7 @@
 						<ArrowUp class="w-4 h-4" />
 					</button>
 					<code class="text-xs bg-muted px-2 py-1 rounded truncate flex-1 min-w-0">{currentPath || '/'}</code>
-					{#if creatingFolder}
+					{#if apiUrl === '/api/system/files' && creatingFolder}
 						<div class="flex items-center gap-1">
 							<Input
 								bind:ref={folderInputEl}
@@ -356,7 +363,7 @@
 								<span class="text-xs text-red-500 truncate max-w-48" title={createError}>{createError}</span>
 							{/if}
 						</div>
-					{:else}
+					{:else if apiUrl === '/api/system/files'}
 						<button
 							type="button"
 							class="p-1 rounded hover:bg-muted text-muted-foreground"
@@ -398,7 +405,7 @@
 						</div>
 						<p class="text-red-600 dark:text-red-400 font-medium">{m.stacks_fs_browse_error()}</p>
 						<p class="text-sm text-muted-foreground mt-1">{error}</p>
-						<Button variant="outline" size="sm" class="mt-4" onclick={() => currentPath && loadDirectory(currentPath)}>
+						<Button variant="outline" size="sm" class="mt-4" onclick={() => loadDirectory(currentPath ?? initialPath)}>
 							{m.stacks_fs_retry()}
 						</Button>
 					</div>

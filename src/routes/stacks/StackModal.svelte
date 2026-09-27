@@ -11,11 +11,13 @@
 	import SecretProviderPicker from '$lib/components/SecretProviderPicker.svelte';
 	import { SELECTOR_VARS } from '$lib/utils/bulk-selector';
 	import { parseEnvFileForForm } from '$lib/utils/env-file-values';
-	import { classifyMarker, isInlineProviderRef, resolvedRefVarNames } from '$lib/utils/invault-markers';
+	import { classifyMarker } from '$lib/utils/invault-markers';
+	import { probeProviderKeys, providerProbeInput } from '$lib/utils/provider-probe';
 	import { applyQuickFix, findingKey } from '$lib/utils/compose-quick-fix';
 	import { classifyComposeLoad } from '$lib/utils/stack-compose-load-core';
-	import { Layers, Save, Play, Code, GitGraph, GitBranch, GitCommitHorizontal, Github, Loader2, AlertCircle, X, Sun, Moon, TriangleAlert, GripVertical, GripHorizontal, FolderOpen, Copy, Check, XCircle, MapPin, ArrowRight, ArrowUp, ArrowDown, Info, Box, FolderSync, Archive, Lock, FileText, FilePlus, ListChecks, History, ChevronDown, EllipsisVertical, Settings2, Download } from 'lucide-svelte';
+	import { Layers, Save, Play, Code, GitGraph, GitBranch, GitCommitHorizontal, Github, Loader2, AlertCircle, X, Sun, Moon, TriangleAlert, GripVertical, GripHorizontal, FolderOpen, Copy, Check, XCircle, MapPin, ArrowRight, ArrowDown, Box, FolderSync, Archive, Lock, FileText, FilePlus, ListChecks, History, ChevronDown, EllipsisVertical, Settings2, Download } from 'lucide-svelte';
 	import ComposeValidatePanel from './ComposeValidatePanel.svelte';
+	import StackFileEditor from './StackFileEditor.svelte';
 
 	import BackupPanel from '../containers/BackupPanel.svelte';
 	import DeploysPanel from './DeploysPanel.svelte';
@@ -32,7 +34,6 @@
 	import EnvironmentIcon from '$lib/components/EnvironmentIcon.svelte';
 	import HeaderEnvPicker from '$lib/components/HeaderEnvPicker.svelte';
 	import StackTagsSection from '$lib/components/StackTagsSection.svelte';
-	import PathBarItem from './PathBarItem.svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Badge } from '$lib/components/ui/badge';
@@ -57,6 +58,7 @@
 	import RedeployPopover from './RedeployPopover.svelte';
 	import { hasBuildSection as detectBuildSection } from '$lib/utils/compose-build-detect';
 	import { m } from '$lib/paraglide/messages.js';
+	import type { StackFileEditorDraft } from '$lib/stack-file-editor';
 	import { gitStackDeployedEnvVars, isGitStackOverride, mergeGitStackEnvVars } from '$lib/env-merge';
 
 
@@ -466,9 +468,6 @@
 		}
 	}
 
-	// Drag-and-drop state for compose paths reordering
-	let dragIndex = $state<number | null>(null);
-
 	// Original paths: loaded from server (for dirty/change detection in edit mode)
 	let originalComposePath = $state<string | null>(null);
 	let originalEnvPath = $state<string | null>(null);
@@ -712,10 +711,6 @@
 	// Derived: display path for env (actual or suggested)
 	const displayEnvPath = $derived(workingEnvPath || suggestedEnvPath || '');
 
-	// Derived: is env path just a suggestion (not explicitly set)?
-	const isEnvPathSuggested = $derived(!workingEnvPath && !!suggestedEnvPath);
-
-
 	// Path change confirmation dialog state
 	let showPathChangeConfirm = $state(false);
 	let pathChangeOldDir = $state<string | null>(null); // Old directory to move files from
@@ -737,6 +732,7 @@
 	let fileBrowserConfig = $state<{
 		title: string;
 		icon?: IconComponent;
+		description?: string;
 		initialPath?: string;
 		apiUrl?: string;
 		rootPath?: string;
@@ -750,6 +746,18 @@
 		selectMode: 'file',
 		onSelect: () => {}
 	});
+
+	function applyEditorDraft(draft: StackFileEditorDraft) {
+		workingComposePaths = [...draft.composePaths];
+		workingComposePath = workingComposePaths[0] ?? '';
+		composeContents = { ...draft.composeContents };
+		if (activeComposePath && composeContents[activeComposePath] !== undefined) composeContent = composeContents[activeComposePath];
+		else {
+			activeComposePath = workingComposePaths[0] ?? '';
+			composeContent = activeComposePath ? composeContents[activeComposePath] ?? '' : '';
+		}
+		isDirty = true;
+	}
 
 	function deriveStackNameFromComposePath(path: string): string {
 		const parts = path.split('/');
@@ -861,94 +869,6 @@
 		} catch (e) {
 			console.warn('Failed to detect compose overrides:', e);
 		}
-	}
-
-	function browseForRow(index: number) {
-		fileBrowserConfig = {
-			title: 'Select compose file',
-			selectFilter: /\.ya?ml$/,
-			selectMode: 'file',
-			onSelect: async (path: string) => {
-				const oldPath = workingComposePaths[index];
-				const newPaths = [...workingComposePaths];
-				newPaths[index] = path;
-				setComposePathList(newPaths, {
-					rename: oldPath && oldPath !== path ? { from: oldPath, to: path } : undefined,
-					active: path
-				});
-				showFileBrowser = false;
-				isDirty = true;
-				if (index === 0) {
-					if (mode === 'create') maybeDeriveStackNameFromCompose(path);
-					await addDetectedComposeOverrides(path);
-				}
-			},
-		};
-		showFileBrowser = true;
-	}
-
-	function addComposePath() {
-		setComposePathList([...workingComposePaths, '']);
-		isDirty = true;
-	}
-
-	function renameComposePathAt(index: number, newPath: string) {
-		const oldPath = workingComposePaths[index];
-		if (oldPath === newPath) return;
-		const newPaths = [...workingComposePaths];
-		newPaths[index] = newPath;
-		setComposePathList(newPaths, { rename: { from: oldPath, to: newPath } });
-		isDirty = true;
-	}
-
-	function removeComposePath(index: number) {
-		if (workingComposePaths.length <= 1) return;
-		setComposePathList(workingComposePaths.filter((_, i) => i !== index));
-		isDirty = true;
-	}
-
-	function movePathUp(index: number) {
-		if (index <= 0) return;
-		const newPaths = [...workingComposePaths];
-		[newPaths[index - 1], newPaths[index]] = [newPaths[index], newPaths[index - 1]];
-		setComposePathList(newPaths);
-		isDirty = true;
-	}
-
-	function movePathDown(index: number) {
-		if (index >= workingComposePaths.length - 1) return;
-		const newPaths = [...workingComposePaths];
-		[newPaths[index], newPaths[index + 1]] = [newPaths[index + 1], newPaths[index]];
-		setComposePathList(newPaths);
-		isDirty = true;
-	}
-
-	function dragStart(e: DragEvent, index: number) {
-		dragIndex = index;
-		if (e.dataTransfer) {
-			e.dataTransfer.effectAllowed = 'move';
-			e.dataTransfer.setData('text/plain', String(index));
-		}
-	}
-
-	function dragOver(e: DragEvent, index: number) {
-		e.preventDefault();
-		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-		if (dragIndex === null || dragIndex === index) return;
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const before = e.clientY < rect.top + rect.height / 2;
-		const targetIndex = before ? index : index + 1;
-		const newPaths = [...workingComposePaths];
-		const [moved] = newPaths.splice(dragIndex, 1);
-		const insertAt = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
-		newPaths.splice(insertAt, 0, moved);
-		setComposePathList(newPaths);
-		dragIndex = insertAt;
-		isDirty = true;
-	}
-
-	function dragEnd() {
-		dragIndex = null;
 	}
 
 	function openEnvBrowser() {
@@ -1556,71 +1476,20 @@
 		}, 1000);
 	}
 
-	// Inline provider references in the current env vars, mapped var -> ref, so a
-	// resolved ref (the provider returns ref STRINGS) maps back to its var name.
-	function inlineRefPairs(): { varName: string; ref: string }[] {
-		const pairs: { varName: string; ref: string }[] = [];
-		for (const v of envVars) {
-			const key = v.key.trim();
-			const val = (v.value ?? '').trim();
-			if (key && isInlineProviderRef(val)) pairs.push({ varName: key, ref: val });
-		}
-		return pairs;
-	}
-
 	// Live-probe the bound provider for which required keys exist RIGHT NOW. Only
 	// key NAMES cross the wire. Guardrails: a provider must be selected; on any
 	// failure the key set is emptied and probeError is set (-> everything MISSING,
 	// never a false green). Guarded by probeSeq to drop stale responses.
 	async function runProbe() {
-		if (formSecretProviderId === null) {
-			providerKeySet = new Set();
-			probeError = null;
-			return;
-		}
-		const selector = (() => {
-			for (const name of SELECTOR_VARS) {
-				const hit = envVars.find((v) => v.key.trim() === name);
-				if (hit && hit.value.trim()) return hit.value.trim();
-			}
-			return undefined;
-		})();
-		const refPairs = inlineRefPairs();
+		const seq = ++probeSeq;
 		// SOPS has no selector: the server decrypts this stack's env file instead.
 		const stackProbe = selectedProviderType === 'sops' && mode === 'edit' && stackName
 			? { stack: stackName, env: activeEnvId }
-			: {};
-		if (!selector && refPairs.length === 0 && !('stack' in stackProbe)) {
-			providerKeySet = new Set();
-			probeError = null;
-			updateEditorMarkers();
-			return;
-		}
-		const seq = ++probeSeq;
-		try {
-			const response = await fetch(`/api/secret-providers/${formSecretProviderId}/probe`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ selector, refs: refPairs.map((p) => p.ref), ...stackProbe })
-			});
-			if (seq !== probeSeq) return; // a newer probe superseded this one
-			const data = await response.json();
-			if (!response.ok || !data.ok) {
-				providerKeySet = new Set();
-				probeError = data.error || m.stacks_modal_provider_check_failed_status({ status: response.status });
-			} else {
-				const names = [
-					...(data.bulkKeys ?? []),
-					...resolvedRefVarNames(refPairs, data.resolvedRefs ?? [])
-				];
-				providerKeySet = new Set(names);
-				probeError = null;
-			}
-		} catch (e) {
-			if (seq !== probeSeq) return;
-			providerKeySet = new Set();
-			probeError = e instanceof Error ? e.message : m.stacks_modal_provider_check_failed();
-		}
+			: undefined;
+		const result = await probeProviderKeys(providerProbeInput(formSecretProviderId, envVars, stackProbe));
+		if (seq !== probeSeq) return; // a newer probe superseded this one
+		providerKeySet = result.keys;
+		probeError = result.error;
 		updateEditorMarkers();
 	}
 
@@ -1961,6 +1830,7 @@
 			if (isGitView) {
 				envVars = loadedVars;
 				savedRawEnv = null;
+				await populateGitEnvVars(loadedVars, false);
 			} else {
 				// Pass data directly to syncAfterLoad - no tick() needed
 				// This sets both envVars and rawEnvContent synchronously via the panel
@@ -2114,9 +1984,13 @@
 			isDirty = wasDirty;
 			if (notify) toast.success(`Loaded ${Object.keys(composeContents).length} compose files and ${Object.keys(gitFileEnvVars).length} environment variables from Git`);
 		} catch (e) {
-			toast.error('Failed to populate environment variables', {
-				description: e instanceof Error ? e.message : undefined
-			});
+			if (notify) {
+				toast.error('Failed to populate environment variables', {
+					description: e instanceof Error ? e.message : undefined
+				});
+			} else {
+				console.error('Failed to populate Git environment variables:', e);
+			}
 		} finally {
 			populatingGitEnvVars = false;
 		}
@@ -2411,7 +2285,7 @@
 			// Build request body - include paths if they've been set/changed
 			const requestBody: Record<string, unknown> = {
 				content: composeContent,
-				restart
+				restart: false
 			};
 
 			// Include compose path if set (either custom path or user selected)
@@ -2447,6 +2321,7 @@
 				requestBody.forceRecreate = deployOptions.forceRecreate;
 			}
 
+			const isGitStack = stackSource?.sourceType === 'git';
 			const conflictRetry = (file: 'env' | 'compose') => () => handleSave(restart, moveFromDir, true, deployOptions, { ...overwrite, [file]: true });
 
 			// Save env files BEFORE compose to ensure deploy reads fresh values.
@@ -2511,46 +2386,37 @@
 				secretVars.filter(v => v.key.trim()).map(v => v.key.trim())
 			);
 
-			if (!overwrite.compose && loadedComposeHash) requestBody.expectedHash = loadedComposeHash;
-
-			// Save compose file (with optional paths) - after env so deploy reads fresh .env
-			const response = await fetch(
-				appendEnvParam(`/api/stacks/${encodeURIComponent(stackName)}/compose`, envId),
-				{
-					method: 'PUT',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(requestBody)
+			let data: any = { success: true };
+			if (!isGitStack) {
+				// Persist Compose without deploying before an optional redeploy.
+				const savePayload = !overwrite.compose && loadedComposeHash
+					? { ...requestBody, expectedHash: loadedComposeHash }
+					: requestBody;
+				const saveResponse = await fetch(appendEnvParam(`/api/stacks/${encodeURIComponent(stackName)}/compose`, envId), {
+					method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(savePayload)
+				});
+				if (saveResponse.status === 409) {
+					fileConflict = 'compose';
+					fileConflictProceed = conflictRetry('compose');
+					return;
 				}
-			);
-			if (response.status === 409) {
-				fileConflict = 'compose';
-				fileConflictProceed = conflictRetry('compose');
-				return;
+				data = await saveResponse.json();
+				if (!saveResponse.ok || data.success === false) throw new Error(data.error || data.message || m.stacks_modal_save_compose_failed());
+				if (typeof data.hash === 'string') loadedComposeHash = data.hash;
 			}
-			if (restart) startOutput(m.stacks_modal_output_redeploying({ name: stackName }));
 
-			// When restart=true, response is a job or JSON; when restart=false, it's plain JSON
-			const data = restart
-				? await readJobResponse(response, (line) => appendOutputLine(line))
-				: await response.json();
-			if (restart) finishOutput(
-				typeof data.output === 'string' ? data.output : undefined,
-				Boolean(data.success),
-				typeof data.exitCode === 'number' ? data.exitCode : undefined
-			);
-
-			if (!response.ok && !data.success) {
-				throw new Error((typeof data.error === 'string' ? data.error : data.message) || m.stacks_modal_save_compose_failed());
-			}
-			if (typeof data.hash === 'string') loadedComposeHash = data.hash;
-			if (data.success === false) {
-				// On the restart path the server persists the compose+env BEFORE deploying,
-				// so a success:false here is a failed DEPLOY, not a failed save -- the content
-				// is already on disk. Clear the dirty flag so the footer doesn't claim
-				// "Unsaved changes" for edits that were in fact saved; the deploy error still
-				// surfaces via the throw below. (Plain save keeps isDirty on a real save fail.)
-				if (restart) isDirty = false;
-				throw new Error(data.error || m.stacks_modal_save_compose_failed());
+			if (restart && !isGitStack) {
+				startOutput(m.stacks_modal_output_redeploying({ name: stackName }));
+				const deployResponse = await fetch(appendEnvParam(`/api/stacks/${encodeURIComponent(stackName)}/compose`, envId), {
+					method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...requestBody, restart: true, expectedHash: loadedComposeHash ?? undefined })
+				});
+				data = await readJobResponse(deployResponse, (line) => appendOutputLine(line));
+				finishOutput(typeof data.output === 'string' ? data.output : undefined, Boolean(data.success), typeof data.exitCode === 'number' ? data.exitCode : undefined);
+				if (typeof data.hash === 'string') loadedComposeHash = data.hash;
+				if (!deployResponse.ok || data.success === false) {
+					isDirty = false;
+					throw Object.assign(new Error(data.error || data.message || 'Failed to deploy stack'), { saved: true });
+				}
 			}
 
 			isDirty = false; // Reset dirty flag after successful save
@@ -2577,6 +2443,7 @@
 			// Same reasoning as handleCreate's catch block: don't clobber a real
 			// ok/exitCode that finishOutput already recorded before this throw.
 			if (restart && outputRunning) finishOutput(undefined, false);
+			if (e?.saved) isDirty = false;
 			operationError = {
 				title: restart ? m.stacks_modal_apply_failed() : m.stacks_modal_save_failed(),
 				message: e.message || (restart ? m.stacks_modal_apply_error() : m.stacks_modal_save_error()),
@@ -2728,6 +2595,10 @@
 			} else if (mode === 'create') {
 				// Set default compose content for create mode (library templates override default)
 				composeContent = takeoverStackName ? '' : initialCompose || defaultCompose;
+				workingComposePaths = ['compose.yaml'];
+				workingComposePath = 'compose.yaml';
+				activeComposePath = 'compose.yaml';
+				composeContents = { 'compose.yaml': composeContent };
 				if (takeoverStackName || initialStackName) {
 					newStackName = takeoverStackName || initialStackName!;
 					stackNameUserEdited = true;
@@ -2833,12 +2704,15 @@
 		// User selected a specific file - paths are locked, don't touch them
 		if (pathSource === 'custom') return;
 
-		// No name entered yet - clear paths but preserve the editor content
+		// No name entered yet - keep a relative draft entry visible; it is resolved to
+		// the selected stack directory when the name is entered or the request is sent.
 		if (!name) {
-			workingComposePaths = [];
-			workingComposePath = '';
-			activeComposePath = '';
-			composeContents = {};
+			if (workingComposePaths.length === 0) {
+				workingComposePaths = ['compose.yaml'];
+				workingComposePath = 'compose.yaml';
+				activeComposePath = 'compose.yaml';
+				composeContents = { 'compose.yaml': composeContent };
+			}
 			workingEnvPath = '';
 			autoComputedComposePath = '';
 			if (!browsedBaseDirectory) {
@@ -3220,65 +3094,146 @@
 				{/if}
 
 				<!-- Content area -->
-				<div bind:this={containerRef} class="flex-1 min-h-0 flex flex-col {isDraggingSplit ? 'select-none' : ''}">
-					{#if activeTab === 'editor'}
-						{#if mode === 'edit' && needsFileLocation && !composeContent && !readonly}
-							<div class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-4 py-8 sm:items-center sm:px-8 sm:py-10">
-								<div class="w-full max-w-4xl">
-									<div class="mb-4 flex items-center gap-3">
-										<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-											<FolderOpen class="h-4 w-4" />
-										</div>
-										<div>
-											<h2 class="text-base font-semibold text-zinc-800 dark:text-zinc-100">Choose how Dockhand should manage it</h2>
-											<p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Pick the source that should own future edits and redeploys.</p>
-										</div>
-									</div>
-									{#if mode === 'edit' && pathHintEnvId && $canAccess('stacks', 'edit') && $canBrowseDockhandHost}
-										<DetectedComposeFile
-											{stackName}
-											envId={pathHintEnvId}
-											disabled={loading || saving || pathHintEnvId !== activeEnvId}
-											onSelect={handleComposeSelect}
-										/>
-									{/if}
-									<div class="grid gap-3 sm:grid-cols-2">
-										<button
-											type="button"
-											onclick={openComposeBrowser}
-											class="group flex min-h-24 items-start gap-3 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:border-blue-400/30 dark:bg-blue-400/10 dark:hover:bg-blue-400/15"
-										>
-											<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-500/15 text-blue-600 dark:text-blue-300">
-												<FolderOpen class="h-4 w-4" />
-											</span>
-											<span class="min-w-0 flex-1">
-												<span class="flex items-center justify-between gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-													Manage internally
-													<ArrowRight class="h-3.5 w-3.5 shrink-0 text-blue-500 transition-transform group-hover:translate-x-0.5" />
-												</span>
-												<span class="mt-1 block text-xs leading-4 text-zinc-600 dark:text-zinc-400">{hawserFiles ? 'Select its Compose file on the Hawser host and manage it in place; relative bind paths stay unchanged.' : 'Select its Compose file on Dockhand\'s filesystem and manage it in place; the directory is not moved.'}</span>
-											</span>
-										</button>
-
-										{#if onAdoptFromGit}
-											<button
-												type="button"
-												onclick={onAdoptFromGit}
-												class="group flex min-h-24 items-start gap-3 rounded-lg border border-violet-500/35 bg-violet-500/10 p-3 text-left transition-colors hover:border-violet-400 hover:bg-violet-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 dark:border-violet-400/30 dark:bg-violet-400/10 dark:hover:bg-violet-400/15"
-											>
-												<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-300">
-													<GitBranch class="h-4 w-4" />
-												</span>
-												<span class="min-w-0 flex-1">
-													<span class="flex items-center justify-between gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-														Convert to Git
-														<ArrowRight class="h-3.5 w-3.5 shrink-0 text-violet-500 transition-transform group-hover:translate-x-0.5" />
-													</span>
-													<span class="mt-1 block text-xs leading-4 text-zinc-600 dark:text-zinc-400">Connect a repository; optionally select its Compose file to publish tracked files into that directory in place.</span>
-												</span>
-											</button>
+		<div bind:this={containerRef} class="flex-1 min-h-0 flex flex-col {isDraggingSplit ? 'select-none' : ''}">
+			{#if activeTab === 'editor' && (mode === 'create' || (mode === 'edit' && !needsFileLocation))}
+				<div class="flex min-h-0 flex-1 flex-col max-md:flex-col">
+					<div class="flex items-center gap-1 border-b border-zinc-200 px-4 dark:border-zinc-700 md:hidden">
+						<button type="button" class="flex-1 py-2 text-sm {mobilePane === 'compose' ? 'border-b-2 border-primary' : ''}" onclick={() => mobilePane = 'compose'}><Code class="mr-1 inline h-3.5 w-3.5" />Compose</button>
+						<button type="button" class="flex-1 py-2 text-sm {mobilePane === 'vars' ? 'border-b-2 border-primary' : ''}" onclick={() => mobilePane = 'vars'}><FileText class="mr-1 inline h-3.5 w-3.5" />Variables</button>
+					</div>
+					<div class="flex min-h-0 flex-1 max-md:flex-col">
+						<div class="flex min-h-0 min-w-0 flex-shrink-0 flex-col max-md:w-full! {mobilePane === 'compose' ? 'max-md:flex-1' : 'max-md:hidden'}" style="width: {splitRatio}%">
+							<StackFileEditor
+								composePaths={workingComposePaths}
+								composeContents={{ ...composeContents, ...(activeComposePath ? { [activeComposePath]: composeContent } : {}) }}
+								readonly={readonly}
+								initialPath={activeComposeDisplayPath}
+								onActivePathChange={switchComposeFile}
+								onChange={applyEditorDraft}
+								variableMarkers={variableMarkers}
+								lintMarkers={validateMarkers}
+								onLintClick={openValidateAtLine}
+								theme={editorTheme}
+							>
+								{#snippet headerActions()}
+									<div class="flex items-center gap-1">
+										{#if mode === 'edit' && !readonly && $canBrowseDockhandHost}
+											<button type="button" class="rounded border px-2 py-1 text-xs text-muted-foreground hover:text-foreground" onclick={openChangeLocationBrowser}><FolderSync class="mr-1 inline h-3.5 w-3.5" />Relocate</button>
 										{/if}
+										<Button variant="ghost" size="sm" class="h-7 px-2 text-xs text-muted-foreground" onclick={runComposeValidate} disabled={!composeContent} title="Check this compose for problems before deploy">
+											{#if validateLoading}<Loader2 class="h-3 w-3 animate-spin" />{:else}<ListChecks class="h-3 w-3" />{/if}
+											Validate
+										</Button>
+										<Button variant="ghost" size="sm" class="h-7 px-2 text-xs text-muted-foreground" onclick={() => copyText(composeContent, (value) => composeContentCopied = value)} disabled={!composeContent}>
+											{#if composeContentCopied === 'ok'}<Check class="h-3 w-3 text-green-500" />{:else if composeContentCopied === 'error'}<XCircle class="h-3 w-3 text-red-500" />{:else}<Copy class="h-3 w-3" />{/if}
+											{composeContentCopied === 'ok' ? 'Copied' : composeContentCopied === 'error' ? 'Failed' : 'Copy'}
+										</Button>
 									</div>
+								{/snippet}
+								{#snippet editorOverlay()}
+									{#if validatePanelOpen}
+										<div class="absolute inset-y-0 right-0 z-20 max-w-full max-md:w-full" style="width: {validatePanelWidth}px">
+											<ComposeValidatePanel bind:this={validatePanelRef} report={validateReport} loading={validateLoading} error={validateError} activeLine={validateActiveLine} onClose={closeValidatePanel} onJumpToLine={jumpToComposeLine} onRevalidate={runComposeValidate} onApplyFix={applyValidateFix} />
+										</div>
+									{/if}
+								{/snippet}
+							</StackFileEditor>
+						</div>
+						<div class="w-1 flex-shrink-0 cursor-col-resize bg-zinc-200 transition-colors hover:bg-blue-400 dark:bg-zinc-700 dark:hover:bg-blue-500 max-md:hidden" role="separator" aria-orientation="vertical" onmousedown={startSplitDrag} tabindex="0"></div>
+							<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden {mobilePane === 'vars' ? 'max-md:flex-1' : 'max-md:hidden'}">
+							<div class="flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-8 sm:py-6">
+								{#if !isGitView}<SecretProviderPicker bind:secretProviderId={formSecretProviderId} bind:envVars providers={secretProviders} onchange={() => { markDirty(); debouncedValidate(); }} />{/if}
+								<div class="mb-5 flex items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800/40">
+									<FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
+									<div class="min-w-0 flex-1">
+										<div class="text-[11px] text-muted-foreground">Env file</div>
+										<div class="truncate font-mono text-xs text-zinc-600 dark:text-zinc-300" title={displayEnvPath}>
+											{displayEnvPath || 'Enter stack name above'}
+										</div>
+									</div>
+									{#if mode === 'create' && !isGitView && !hawserFiles && $canBrowseDockhandHost}
+										<button type="button" onclick={openEnvBrowser} class="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-zinc-200 dark:hover:bg-zinc-700 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center" title="Browse for env file">
+											<FolderOpen class="h-3.5 w-3.5" />
+										</button>
+									{/if}
+									<button
+										type="button"
+										onclick={() => copyText(displayEnvPath, (value) => envPathCopied = value)}
+										class="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-zinc-200 dark:hover:bg-zinc-700 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center {!displayEnvPath ? 'cursor-not-allowed opacity-40' : ''}"
+										aria-label="Copy environment file path"
+										title="Copy path"
+										disabled={!displayEnvPath}
+									>
+										{#if envPathCopied === 'ok'}
+											<Check class="h-3.5 w-3.5 text-green-500" />
+										{:else}
+											<Copy class="h-3.5 w-3.5" />
+										{/if}
+									</button>
+								</div>
+								<StackEnvVarsPanel bind:this={envVarsPanelRef} bind:variables={envVars} bind:rawContent={rawEnvContent} validation={effectiveValidation} existingSecretKeys={mode === 'edit' ? existingSecretKeys : new Set()} injectedSecretKeys={mode === 'edit' ? injectedSecretKeys : []} providerType={selectedProviderType} providerName={selectedProviderName} providerBound={selectedProviderBound} {probeError} {providerKeySet} readonly={readonly && !isGitView} onchange={() => { markDirty(); debouncedValidate(); }} theme={editorTheme} infoText={isGitView ? "Repository values are read-only defaults. Changed, new, and secret values are saved as Dockhand overrides and applied on the next deploy." : "These variables will be written to a .env file in the stack directory and passed to the compose command."} class="min-h-0 flex-1" />
+							</div>
+						</div>
+					</div>
+				</div>
+			{:else if activeTab === 'editor'}
+				{#if mode === 'edit' && needsFileLocation && !composeContent && !readonly}
+					<div class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-4 py-8 sm:items-center sm:px-8 sm:py-10">
+						<div class="w-full max-w-4xl">
+							<div class="mb-4 flex items-center gap-3">
+								<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+									<FolderOpen class="h-4 w-4" />
+								</div>
+								<div>
+									<h2 class="text-base font-semibold text-zinc-800 dark:text-zinc-100">Choose how Dockhand should manage it</h2>
+									<p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Pick the source that should own future edits and redeploys.</p>
+								</div>
+							</div>
+							{#if mode === 'edit' && pathHintEnvId && $canAccess('stacks', 'edit') && $canBrowseDockhandHost}
+								<DetectedComposeFile
+									{stackName}
+									envId={pathHintEnvId}
+									disabled={loading || saving || pathHintEnvId !== activeEnvId}
+									onSelect={handleComposeSelect}
+								/>
+							{/if}
+							<div class="grid gap-3 sm:grid-cols-2">
+								<button
+									type="button"
+									onclick={openComposeBrowser}
+									class="group flex min-h-24 items-start gap-3 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:border-blue-400/30 dark:bg-blue-400/10 dark:hover:bg-blue-400/15"
+								>
+									<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-500/15 text-blue-600 dark:text-blue-300">
+										<FolderOpen class="h-4 w-4" />
+									</span>
+									<span class="min-w-0 flex-1">
+										<span class="flex items-center justify-between gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+											Manage internally
+											<ArrowRight class="h-3.5 w-3.5 shrink-0 text-blue-500 transition-transform group-hover:translate-x-0.5" />
+										</span>
+										<span class="mt-1 block text-xs leading-4 text-zinc-600 dark:text-zinc-400">{hawserFiles ? 'Select its Compose file on the Hawser host and manage it in place; relative bind paths stay unchanged.' : 'Select its Compose file on Dockhand\'s filesystem and manage it in place; the directory is not moved.'}</span>
+									</span>
+								</button>
+
+								{#if onAdoptFromGit}
+									<button
+										type="button"
+										onclick={onAdoptFromGit}
+										class="group flex min-h-24 items-start gap-3 rounded-lg border border-violet-500/35 bg-violet-500/10 p-3 text-left transition-colors hover:border-violet-400 hover:bg-violet-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 dark:border-violet-400/30 dark:bg-violet-400/10 dark:hover:bg-violet-400/15"
+									>
+										<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-300">
+											<GitBranch class="h-4 w-4" />
+										</span>
+										<span class="min-w-0 flex-1">
+											<span class="flex items-center justify-between gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+												Convert to Git
+												<ArrowRight class="h-3.5 w-3.5 shrink-0 text-violet-500 transition-transform group-hover:translate-x-0.5" />
+											</span>
+											<span class="mt-1 block text-xs leading-4 text-zinc-600 dark:text-zinc-400">Connect a repository; optionally select its Compose file to publish tracked files into that directory in place.</span>
+										</span>
+									</button>
+								{/if}
+							</div>
 									{#if onCreateInternally}
 										<button
 											type="button"
@@ -3384,84 +3339,17 @@
 							<!-- Compose panel -->
 							<div class="flex min-h-0 min-w-0 flex-shrink-0 flex-col max-md:w-full! {mobilePane === 'compose' ? 'max-md:flex-1' : 'max-md:hidden'}" style="width: {splitRatio}%">
 								<div class="flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-8 sm:py-6">
-									<div class="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-										<div class="flex items-center gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-											<Code class="h-4 w-4 text-muted-foreground" />
-											Compose files
-											{#if workingComposePaths.length > 0}
-												<span class="text-xs font-normal text-muted-foreground">({workingComposePaths.length})</span>
-											{/if}
-										</div>
-									{#if mode === 'edit' && !readonly && !needsFileLocation && $canBrowseDockhandHost}
-										<button type="button" class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground" onclick={openChangeLocationBrowser}>
-											<FolderSync class="h-3.5 w-3.5" /> Relocate
-										</button>
-									{/if}
+									<div class="mb-3.5 flex flex-wrap items-center justify-end gap-2">
+										{#if mode === 'edit' && !readonly && !needsFileLocation && $canBrowseDockhandHost}
+											<button type="button" class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground" onclick={openChangeLocationBrowser}>
+												<FolderSync class="h-3.5 w-3.5" /> Relocate
+											</button>
+										{/if}
 									</div>
-
-									{#if !readonly}
-										<div class="mb-3 space-y-1.5 rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/40">
-											{#each workingComposePaths as path, i}
-												{@const total = workingComposePaths.length}
-												{@const isDragging = dragIndex === i}
-												<div
-													class="flex min-w-0 items-center gap-1 overflow-hidden {isDragging ? 'opacity-40' : ''}"
-													draggable={mode === 'create' || needsFileLocation}
-													ondragstart={(e) => dragStart(e, i)}
-													ondragover={(e) => dragOver(e, i)}
-													ondrop={(e) => e.preventDefault()}
-													ondragend={dragEnd}
-												>
-													{#if total > 1}
-														<div class="flex shrink-0 flex-col -space-y-0.5">
-															<button type="button" title="Move up" disabled={i === 0} onclick={() => movePathUp(i)} class="p-0 max-md:p-2 hover:text-muted-foreground disabled:cursor-default disabled:opacity-30">
-																<ArrowUp class="h-3 w-3" />
-															</button>
-															<button type="button" title="Move down" disabled={i === total - 1} onclick={() => movePathDown(i)} class="p-0 max-md:p-2 hover:text-muted-foreground disabled:cursor-default disabled:opacity-30">
-																<ArrowDown class="h-3 w-3" />
-															</button>
-														</div>
-														<GripVertical class="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/40" />
-													{/if}
-															<input
-																type="text"
-																value={workingComposePaths[i]}
-																aria-label={`Compose file path ${i + 1}`}
-														placeholder={i === 0 ? '/path/to/compose.yaml' : 'compose.override.yaml'}
-														class="min-w-0 flex-1 rounded border bg-background px-2 py-1 text-xs max-md:h-11 max-md:text-sm"
-														oninput={(e) => renameComposePathAt(i, e.currentTarget.value)}
-													/>
-													{#if $canBrowseDockhandHost}
-														<button type="button" onclick={() => browseForRow(i)} class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center" title="Browse for file">
-															<FolderOpen class="h-3.5 w-3.5" />
-														</button>
-													{/if}
-													{#if total > 1}
-														<button type="button" onclick={() => removeComposePath(i)} class="shrink-0 rounded p-1 text-muted-foreground hover:bg-red-100 hover:text-red-500 dark:hover:bg-red-900/30 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center" title="Remove">
-															<X class="h-3.5 w-3.5" />
-														</button>
-													{/if}
-												</div>
-											{:else}
-												<div class="flex items-center gap-1">
-													<input type="text" readonly placeholder={mode === 'create' ? m.stacks_modal_path_enter_name_above() : m.stacks_modal_path_not_specified()} class="min-w-0 flex-1 rounded border bg-muted/50 px-2 py-1 text-xs text-muted-foreground max-md:h-11 max-md:text-sm" />
-													<button type="button" onclick={openComposeBrowser} class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center" title="Browse for file">
-														<FolderOpen class="h-3.5 w-3.5" />
-													</button>
-												</div>
-											{/each}
-											{#if workingComposePaths.length > 0}
-												<button type="button" onclick={() => addComposePath()} class="inline-flex items-center gap-1 rounded border bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted/80 max-md:h-11">
-													+ Add compose file
-												</button>
-											{/if}
-										</div>
-									{/if}
-
 									{#if workingComposePaths.filter((p) => p.trim()).length > 0}
 										<Tabs.Root
-											value={activeComposePath || workingComposePaths[0]}
-											onValueChange={(v) => switchComposeFile(v)}
+											value={activeComposeDisplayPath}
+											onValueChange={switchComposeFile}
 											class="flex-wrap border-b border-zinc-200 dark:border-zinc-700"
 										>
 											<Tabs.List class="flex w-full flex-wrap justify-start gap-0.5 rounded-none bg-transparent p-0">
@@ -3528,24 +3416,19 @@
 															{m.stacks_modal_browse_compose_file()}
 														</Button>
 													{/if}
-													<!-- Info box explaining what happens -->
-													<div class="mt-6 max-w-md flex items-start gap-2.5 text-xs bg-zinc-100 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-md px-3 py-2.5 text-left">
-														<Info class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-														<span><span class="font-medium text-amber-600 dark:text-amber-400">{m.stacks_modal_select_info_title()}</span> <span class="text-zinc-600 dark:text-zinc-400">{m.stacks_modal_select_info_text()}</span></span>
-													</div>
 												</div>
 											{:else}
 												<div class="flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-100/80 px-3.5 py-2 dark:border-zinc-700 dark:bg-zinc-800/60">
 													<span class="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={activeComposeDisplayPath}>
 														{activeComposeDisplayPath || 'No file selected'}
 													</span>
-													<div class="flex items-center gap-1">
-														<Button
+									<div class="flex flex-wrap items-center justify-end gap-1.5">
+																<Button
 															variant="ghost"
 															size="sm"
 															class="h-7 max-md:h-11 shrink-0 px-2 text-xs text-muted-foreground"
-															onclick={runComposeValidate}
-															disabled={!composeContent}
+																	onclick={runComposeValidate}
+																									disabled={!composeContent}
 															title={m.stacks_modal_validate_title()}
 														>
 															{#if validateLoading}
@@ -3581,15 +3464,15 @@
 													</div>
 												</div>
 												<div bind:this={editorRowRef} class="flex-1 min-h-0 flex relative">
-													<CodeEditor
+																	<CodeEditor
 														bind:this={codeEditorRef}
 														value={composeContent}
-														language="yaml"
+																language="yaml"
 														{readonly}
 														theme={editorTheme}
 														onchange={readonly ? undefined : handleComposeChange}
-														variableMarkers={variableMarkers}
-														lintMarkers={validateMarkers}
+																				{variableMarkers}
+																				lintMarkers={validateMarkers}
 														onLintClick={openValidateAtLine}
 														class="min-h-0 flex-1 overflow-hidden"
 													/>
@@ -3647,7 +3530,7 @@
 									<div class="mb-3.5 flex items-center justify-between gap-3">
 										<div class="flex items-center gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
 											<FileText class="h-4 w-4 text-muted-foreground" />
-											Environment variables
+											{m.stackenv_title()}
 										</div>
 									</div>
 
@@ -3662,17 +3545,33 @@
 										/>
 									{/if}
 
-									<div class="mb-5">
-										<PathBarItem
-											label={isGitView ? 'Repository env file' : m.stacks_modal_env_file()}
-											path={displayEnvPath || null}
-											placeholder={m.stacks_modal_env_path_placeholder()}
-											copied={envPathCopied}
-											onCopy={() => copyText(displayEnvPath, (v) => envPathCopied = v)}
-											onBrowse={!readonly && !hawserFiles ? openEnvBrowser : undefined}
-											defaultText={mode === 'create' ? m.stacks_modal_path_enter_name_above() : m.stacks_modal_path_not_specified()}
-											isSuggested={isEnvPathSuggested}
-										/>
+									<div class="mb-5 flex items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800/40">
+										<FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
+										<div class="min-w-0 flex-1">
+											<div class="text-[11px] text-muted-foreground">{isGitView ? 'Repository env file' : m.stacks_modal_env_file()}</div>
+											<div class="truncate font-mono text-xs text-zinc-600 dark:text-zinc-300" title={displayEnvPath}>
+												{displayEnvPath || (mode === 'create' ? m.stacks_modal_path_enter_name_above() : m.stacks_modal_path_not_specified())}
+											</div>
+										</div>
+										{#if mode === 'create' && !isGitView && !hawserFiles}
+											<button type="button" onclick={openEnvBrowser} class="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-zinc-200 dark:hover:bg-zinc-700 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center" title="Browse for env file">
+												<FolderOpen class="h-3.5 w-3.5" />
+											</button>
+										{/if}
+										<button
+											type="button"
+											onclick={() => copyText(displayEnvPath, (v) => envPathCopied = v)}
+															class="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-zinc-200 dark:hover:bg-zinc-700 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center {!displayEnvPath ? 'cursor-not-allowed opacity-40' : ''}"
+															aria-label="Copy environment file path"
+											title="Copy path"
+											disabled={!displayEnvPath}
+										>
+											{#if envPathCopied === 'ok'}
+												<Check class="h-3.5 w-3.5 text-green-500" />
+											{:else}
+												<Copy class="h-3.5 w-3.5" />
+											{/if}
+										</button>
 									</div>
 
 									<StackEnvVarsPanel
@@ -4146,9 +4045,10 @@
 	icon={fileBrowserConfig.icon}
 	selectFilter={fileBrowserConfig.selectFilter}
 	selectMode={fileBrowserConfig.selectMode}
-	apiUrl={fileBrowserConfig.apiUrl}
 	initialPath={fileBrowserConfig.initialPath}
+	apiUrl={fileBrowserConfig.apiUrl}
 	rootPath={fileBrowserConfig.rootPath}
+	description={fileBrowserConfig.description}
 	onSelect={fileBrowserConfig.onSelect}
 	onClose={() => showFileBrowser = false}
 />

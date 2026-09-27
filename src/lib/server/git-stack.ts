@@ -32,6 +32,7 @@ import {
 } from './git';
 import { cleanupSshKey } from './git-ssh-key';
 import { deployStackFromSync } from './git-deploy-shared';
+import { withGitRepositoryMutationLock } from './git-stack-files';
 import { notifyStackDeploy, withStackLock } from './stacks';
 import { placeEnvFileInSourceDir } from './git-env-file-place';
 import { reviewBaseDir } from './git-review-core';
@@ -248,6 +249,12 @@ async function getPreviousCommit(repoPath: string, env: Record<string, string>):
 }
 
 export async function syncGitStack(stackId: number, _onProgress?: ProgressCallback): Promise<SyncResult> {
+	const gitStack = await getGitStack(stackId);
+	if (!gitStack) return { success: false, error: 'Git stack not found' };
+	return withGitRepositoryMutationLock(gitStack.repositoryId, () => syncGitStackUnlocked(stackId, _onProgress));
+}
+
+async function syncGitStackUnlocked(stackId: number, _onProgress?: ProgressCallback): Promise<SyncResult> {
 	const gitStack = await getGitStack(stackId);
 	if (!gitStack) {
 		return { success: false, error: 'Git stack not found' };

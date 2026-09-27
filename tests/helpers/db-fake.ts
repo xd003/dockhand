@@ -66,6 +66,7 @@ const KNOWN_EXPORTS = [
 	'updateGitRepository',
 	'updateGitStack',
 	'upsertStackSource',
+	'updateStackSource',
 	'getEnvironment',
 	'logContainerEvent',
 	'getSecretEnvVarsAsRecord',
@@ -82,7 +83,8 @@ const KNOWN_EXPORTS = [
 	'setEnvironmentPublicIp',
 	'getEnvUpdateCheckSettings',
 	'getEnvironmentTimezone',
-	'getImagePruneSettings'
+	'getImagePruneSettings',
+	'getStackSource'
 ] as const;
 
 const impls: Record<string, AnyFn> = {};

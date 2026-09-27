@@ -160,6 +160,8 @@
 	const MAX_HISTORY = 20;
 	let loading = $state(!cachedView);
 	let showCreateModal = $state(false);
+	/** Untracked project the create modal takes over (its Compose file is gone). */
+	let createTakeoverName = $state<string | undefined>(undefined);
 	let showEditModal = $state(false);
 	let showGitModal = $state(false);
 	let reviewTarget = $state<{ gitStackId: number; stackName: string; icon: string | null; envId: number | null; canDeploy: boolean } | null>(null);
@@ -4129,7 +4131,8 @@
 	bind:open={showCreateModal}
 	mode="create"
 	envChoices={$environmentsInScope}
-	onClose={() => showCreateModal = false}
+	takeoverStackName={createTakeoverName}
+	onClose={() => { showCreateModal = false; createTakeoverName = undefined; }}
 	onSuccess={fetchStacks}
 />
 
@@ -4143,6 +4146,11 @@
 	readonly={stackModalReadonly}
 	gitInfo={stackModalGitInfo}
 	stackSource={stackModalSource}
+	onCreateInternally={$canAccess('stacks', 'create') && !stackSources[editingStackName] ? () => {
+		showEditModal = false;
+		createTakeoverName = editingStackName;
+		showCreateModal = true;
+	} : undefined}
 	onClose={() => {
 		showEditModal = false;
 		editingStackName = '';

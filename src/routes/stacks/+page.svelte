@@ -136,7 +136,7 @@
 	// rate-limited), with the error text for the tooltip — session-only (#1255).
 	let failedUpdateCheckIds = $state<Set<string>>(new Set());
 	let failedUpdateCheckErrors = $state<Map<string, string>>(new Map());
-	let stackSources = $state<Record<string, { sourceType: string; composePath?: string | null; composePaths?: string[]; envPath?: string | null; repository?: any; gitStack?: any; icon?: string | null }>>(cachedView?.sources ?? {});
+	let stackSources = $state<Record<string, { sourceType: string; composePath?: string | null; composePaths?: string[]; envPath?: string | null; repository?: any; gitStack?: any; icon?: string | null; workspaceEnabled?: boolean }>>(cachedView?.sources ?? {});
 	let stackEnvVarCounts = $state<Record<string, number>>(cachedView?.counts ?? {});
 	let copiedWebhookStackId = $state<number | null>(null);
 
@@ -189,8 +189,10 @@
 	let editingStackEnvId = $state<number | null>(null);
 	let editingStackOwn = $state(false);
 	let stackModalReadonly = $state(false);
+	let stackModalInspection = $state(false);
+	let gitSettingsReadonly = $state(false);
 	let stackModalGitInfo = $state<{ commit?: string; url?: string; branch?: string } | null>(null);
-	let stackModalSource = $state<{ sourceType: string; repository?: { url?: string; branch?: string } | null; gitStack?: { id?: number; lastCommit?: string | null } | null } | null>(null);
+	let stackModalSource = $state<{ sourceType: string; workspaceEnabled?: boolean; repository?: { url?: string; branch?: string } | null; gitStack?: { id?: number; lastCommit?: string | null } | null } | null>(null);
 	let stackModalInitialTab = $state<'editor' | 'graph'>('editor');
 	let editingGitStack = $state<any>(null);
 	// The environment the git modal operates in (the row's env in the multi view).
@@ -1667,6 +1669,7 @@
 	}
 
 	async function openGitModal(gitStack?: any, target?: { stackName: string; environmentId: number | null; displayName?: string; envPath?: string | null }, convertStackName?: string | null, env: number | null = multi ? null : envId) {
+		gitSettingsReadonly = false;
 		editingGitStack = target || convertStackName ? null : (gitStack || null);
 		// The environment the git operation targets: an existing git stack or adoption target carries its
 		// own, otherwise the convert/create path passes the row's env.
@@ -1932,6 +1935,7 @@
 		editingStackEnvId = envOf(stack);
 		editingStackOwn = !!stack.ownStack;
 		stackModalReadonly = false;
+		stackModalInspection = false;
 		stackModalSource = getStackSource(stack);
 		stackModalGitInfo = null;
 		showEditModal = true;
@@ -1942,14 +1946,16 @@
 		editingStackEnvId = envOf(stack);
 		editingStackOwn = !!stack.ownStack;
 		stackModalReadonly = true;
+		stackModalInspection = true;
 		stackModalSource = getStackSource(stack);
 		stackModalGitInfo = null;
 		showEditModal = true;
 	}
 
-	function viewGitStack(stack: Row, initialTab: 'editor' | 'graph' = 'editor') {
+	function viewGitStack(stack: Row, initialTab: 'editor' | 'graph' = 'editor', inspect = false) {
 		editingStackName = stack.name;
 		editingStackEnvId = envOf(stack);
+		stackModalInspection = inspect;
 		stackModalInitialTab = initialTab;
 		stackModalReadonly = true;
 		const src = getStackSource(stack);
@@ -1969,7 +1975,7 @@
 		if (!editingGitStack) return;
 		const stackEnvId = editingGitStack.environmentId ?? editingGitStackEnvId ?? envId;
 		const matchingStack = stacks.find((s) => s.name === editingGitStack.stackName && (!multi || envOf(s) === stackEnvId));
-		viewGitStack(matchingStack ?? ({ name: editingGitStack.stackName, envId: stackEnvId } as Row), tab);
+		viewGitStack(matchingStack ?? ({ name: editingGitStack.stackName, envId: stackEnvId } as Row), tab, gitSettingsReadonly);
 		showGitModal = false;
 	}
 
@@ -1978,6 +1984,7 @@
 		if (!gitStack) return;
 		editingGitStack = gitStack;
 		editingGitStackEnvId = gitStack.environmentId ?? editingStackEnvId ?? envId;
+		gitSettingsReadonly = stackModalInspection;
 		adoptionTarget = null;
 		showGitModal = true;
 		showEditModal = false;
@@ -2931,7 +2938,7 @@
 							class="font-medium text-xs hover:text-primary hover:underline cursor-pointer text-left truncate min-w-0"
 							onclick={(e) => {
 								e.stopPropagation();
-								if (source.sourceType === 'git') viewGitStack(stack as Row);
+								if (source.sourceType === 'git') viewGitStack(stack as Row, 'editor', true);
 								else if (source.sourceType === 'external' && $canAccess('stacks', 'edit')) editStack(stack as Row);
 								else viewStack(stack as Row);
 							}}
@@ -3335,7 +3342,7 @@
 								<button
 									type="button"
 									onclick={() => openGitModal(source.gitStack)}
-									title={m.stacks_list_edit_git_stack()}
+									title="Edit"
 									class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 								>
 									<Pencil class="grid-action-icon grid-action-edit text-muted-foreground hover:text-purple-500" />
@@ -3397,7 +3404,7 @@
 											<button
 												type="button"
 												onclick={(e) => { e.stopPropagation(); openGitModal(source.gitStack); }}
-										title={m.stacks_list_edit_git_stack()}
+											title="Edit"
 										class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 									>
 												<Pencil class="grid-action-icon grid-action-edit text-muted-foreground hover:text-purple-500" />
@@ -4168,10 +4175,11 @@
 	envId={multi ? editingStackEnvId : envId}
 	ownStack={editingStackOwn}
 	readonly={stackModalReadonly}
+	inspectionReadonly={stackModalInspection}
 	gitInfo={stackModalGitInfo}
 	stackSource={stackModalSource}
 	initialTab={stackModalInitialTab}
-	onEditGitSettings={$canAccess('stacks', 'edit') ? openCurrentGitSettings : undefined}
+	onEditGitSettings={openCurrentGitSettings}
 	onAdoptFromGit={$canAccess('stacks', 'create') && $canAccess('stacks', 'edit') ? () => {
 		const source = getStackSource(editingStackName);
 		showEditModal = false;
@@ -4192,12 +4200,19 @@
 		editingStackName = '';
 		editingStackOwn = false;
 		stackModalReadonly = false;
+		stackModalInspection = false;
 		stackModalGitInfo = null;
 		stackModalSource = null;
 		reloadTags();
 	}}
 	onConvertToGit={editStackConvertHandler}
 	onSuccess={fetchStacks}
+	onConverted={() => {
+		stackModalSource = { ...stackModalSource, sourceType: 'internal', gitStack: null, workspaceEnabled: true };
+		stackModalReadonly = false;
+		stackModalGitInfo = null;
+		void fetchStacks();
+	}}
 />
 
 {#if reviewTarget}
@@ -4215,6 +4230,7 @@
 
 <GitStackModal
 	bind:open={showGitModal}
+	readonly={gitSettingsReadonly}
 	gitStack={editingGitStack}
 	convertStackName={convertingStackName}
 	adoptionTarget={adoptionTarget}
@@ -4226,6 +4242,7 @@
 	onClose={() => {
 		showGitModal = false;
 		editingGitStack = null;
+		gitSettingsReadonly = false;
 		adoptionTarget = null;
 		reloadTags();
 		convertingStackName = null;

@@ -136,7 +136,7 @@
 	// rate-limited), with the error text for the tooltip — session-only (#1255).
 	let failedUpdateCheckIds = $state<Set<string>>(new Set());
 	let failedUpdateCheckErrors = $state<Map<string, string>>(new Map());
-	let stackSources = $state<Record<string, { sourceType: string; composePath?: string | null; composePaths?: string[]; repository?: any; gitStack?: any; icon?: string | null }>>(cachedView?.sources ?? {});
+	let stackSources = $state<Record<string, { sourceType: string; composePath?: string | null; composePaths?: string[]; envPath?: string | null; repository?: any; gitStack?: any; icon?: string | null }>>(cachedView?.sources ?? {});
 	let stackEnvVarCounts = $state<Record<string, number>>(cachedView?.counts ?? {});
 	let copiedWebhookStackId = $state<number | null>(null);
 
@@ -196,18 +196,16 @@
 	// The environment the git modal operates in (the row's env in the multi view).
 	let editingGitStackEnvId = $state<number | null>(null);
 	let convertingStackName = $state<string | null>(null);
-	let untrackedStackName = $state<string | null>(null);
+	let adoptionTarget = $state<{ stackName: string; environmentId: number | null; displayName?: string; envPath?: string | null } | null>(null);
 	let envId = $state<number | null>(null);
 
-	// Whether the open edit modal may offer "Convert to Git". Kept as a stable $derived so
-	// the modal's button does not flicker out during a render pass where the inline guard
-	// transiently reads an empty editingStackName.
+	// Whether the open edit modal may offer "Convert to Git" for an internal stack. Kept as a
+	// stable $derived so the modal's button does not flicker out during a render pass where
+	// the inline guard transiently reads an empty editingStackName. Untracked stacks convert
+	// in place through onAdoptFromGit instead.
 	let editStackConvertHandler = $derived.by<(() => void) | null>(() => {
 		if (!editingStackName) return null;
-		const sourceType = getStackSourceInEnv(editingStackName, editingStackEnvId).sourceType;
-		const allowed =
-			(sourceType === 'internal' && $canAccess('stacks', 'edit')) ||
-			(sourceType === 'external' && $canAccess('stacks', 'create'));
+		const allowed = getStackSourceInEnv(editingStackName, editingStackEnvId).sourceType === 'internal' && $canAccess('stacks', 'edit');
 		return allowed ? () => convertLocalStackToGit(editingStackName) : null;
 	});
 
@@ -1668,13 +1666,13 @@
 		}
 	}
 
-	async function openGitModal(gitStack?: any, stackName?: string | null, isUntracked = false, env: number | null = multi ? null : envId) {
-		editingGitStack = gitStack || null;
-		// The environment the git operation targets: an existing git stack carries its
+	async function openGitModal(gitStack?: any, target?: { stackName: string; environmentId: number | null; displayName?: string; envPath?: string | null }, convertStackName?: string | null, env: number | null = multi ? null : envId) {
+		editingGitStack = target || convertStackName ? null : (gitStack || null);
+		// The environment the git operation targets: an existing git stack or adoption target carries its
 		// own, otherwise the convert/create path passes the row's env.
-		editingGitStackEnvId = gitStack?.environmentId ?? env;
-		convertingStackName = isUntracked ? null : stackName || null;
-		untrackedStackName = isUntracked ? stackName || null : null;
+		editingGitStackEnvId = target?.environmentId ?? gitStack?.environmentId ?? env;
+		adoptionTarget = target ?? null;
+		convertingStackName = target ? null : convertStackName ?? null;
 		// Fetch repositories and credentials before opening a new modal.
 		await loadGitModalData();
 		showGitModal = true;
@@ -1711,14 +1709,13 @@
 	}
 
 	async function convertLocalStackToGit(stackName: string) {
-		const isUntracked = getStackSourceInEnv(stackName, editingStackEnvId).sourceType === 'external';
 		operationError = null;
 		showEditModal = false;
 		editingStackName = '';
 		// Let the edit dialog finish closing (its focus/escape layer) before opening the
 		// git dialog, so a dropdown-item selection inside it does not dismiss the new one.
 		await tick();
-		await openGitModal(null, stackName, isUntracked, editingStackEnvId);
+		await openGitModal(null, undefined, stackName, editingStackEnvId);
 	}
 
 	async function startStack(name: string, env: number | null = multi ? null : envId) {
@@ -1981,6 +1978,7 @@
 		if (!gitStack) return;
 		editingGitStack = gitStack;
 		editingGitStackEnvId = gitStack.environmentId ?? editingStackEnvId ?? envId;
+		adoptionTarget = null;
 		showGitModal = true;
 		showEditModal = false;
 		void loadGitModalData();
@@ -4172,6 +4170,16 @@
 	stackSource={stackModalSource}
 	initialTab={stackModalInitialTab}
 	onEditGitSettings={$canAccess('stacks', 'edit') ? openCurrentGitSettings : undefined}
+	onAdoptFromGit={$canAccess('stacks', 'create') && $canAccess('stacks', 'edit') ? () => {
+		const source = getStackSource(editingStackName);
+		showEditModal = false;
+		openGitModal(undefined, {
+			stackName: editingStackName,
+			environmentId: envId,
+			displayName: editingStackName,
+			envPath: source.envPath
+		});
+	} : undefined}
 	onCreateInternally={$canAccess('stacks', 'create') && !stackSources[editingStackName] ? () => {
 		showEditModal = false;
 		createTakeoverName = editingStackName;
@@ -4207,7 +4215,7 @@
 	bind:open={showGitModal}
 	gitStack={editingGitStack}
 	convertStackName={convertingStackName}
-	{untrackedStackName}
+	adoptionTarget={adoptionTarget}
 	environmentId={multi ? editingGitStackEnvId : envId}
 	envChoices={multi ? $environmentsInScope : []}
 	icon={editingGitStack ? (stackSources[multi ? rowKeyOf(true, editingGitStackEnvId, editingGitStack.stackName) : editingGitStack.stackName]?.icon ?? null) : null}
@@ -4216,9 +4224,9 @@
 	onClose={() => {
 		showGitModal = false;
 		editingGitStack = null;
+		adoptionTarget = null;
 		reloadTags();
 		convertingStackName = null;
-		untrackedStackName = null;
 	}}
 	onConvertToLocal={editingGitStack ? () => convertGitStackToLocal(editingGitStack.stackName, editingGitStack.id) : null}
 	onSaved={fetchStacks}

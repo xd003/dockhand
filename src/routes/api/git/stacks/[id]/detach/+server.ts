@@ -5,6 +5,7 @@ import { getGitStack } from '$lib/server/db';
 import { auditGitStack } from '$lib/server/audit';
 import { getStackComposeFile } from '$lib/server/stacks';
 import { unlinkGitStack } from '$lib/server/git-stack-unlink';
+import { assertNotMigrating } from '$lib/server/git-migration-guard';
 
 /**
  * @openapi
@@ -15,7 +16,7 @@ import { unlinkGitStack } from '$lib/server/git-stack-unlink';
  * resp-400: Invalid git stack ID
  * resp-403: Caller lacks the stacks:edit permission for the stack environment
  * resp-404: Git stack not found
- * resp-409: No deployed compose file is available; deploy the Git stack before conversion
+ * resp-409: No deployed compose file is available (deploy the Git stack before conversion), or a Git migration is in progress for this stack
  * resp-500: Failed to convert the stack to a local source
  */
 export const POST: RequestHandler = async (event) => {
@@ -45,6 +46,9 @@ export const POST: RequestHandler = async (event) => {
 			return json({ error: 'Access denied to this environment' }, { status: 403 });
 		}
 
+		const locked = await assertNotMigrating([id]);
+		if (locked) return locked;
+
 		const composeResult = await getStackComposeFile(
 			gitStack.stackName,
 			gitStack.environmentId ?? null
@@ -54,7 +58,11 @@ export const POST: RequestHandler = async (event) => {
 			return json({ error: 'No deployed compose file is available. Deploy the Git stack successfully before converting it to a local source.' }, { status: 409 });
 		}
 
-		await unlinkGitStack(gitStack, composeResult.composePath);
+		await unlinkGitStack(
+			gitStack,
+			composeResult.composePath,
+			composeResult.composePathsExplicit ? composeResult.composePaths : null
+		);
 
 		await auditGitStack(event, 'update', gitStack.id, gitStack.stackName, gitStack.environmentId, {
 			action: 'convert_to_internal'

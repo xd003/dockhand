@@ -30,6 +30,7 @@
 	import EnvironmentIcon from '$lib/components/EnvironmentIcon.svelte';
 	import { appendEnvParam, environments } from '$lib/stores/environment';
 	import { fallbackEnv } from '$lib/stores/environment-scope';
+	import { isHawserConnectionType } from '$lib/shared/repo-predicates';
 	import { persistStackIcon } from '$lib/utils/stack-icon';
 	import { type EnvVar, type ValidationResult } from '$lib/components/StackEnvVarsEditor.svelte';
 	import { mergeGitStackEnvVars, isGitStackOverride } from '$lib/env-merge';
@@ -43,10 +44,12 @@
 	import { ensureWebhookSecret, webhookSecretValidationError } from '$lib/utils/webhook-secret';
 	import { startJobPolling, type JobPollingHandle } from '$lib/utils/job-polling';
 	import { detectedComposeOverridePaths } from '$lib/compose-overrides';
+	import { saveCloseTiming } from '$lib/utils/save-close-policy';
 
 
 	// localStorage key for persisted split ratio
 	const STORAGE_KEY_SPLIT = 'dockhand-git-stack-modal-split';
+	const DEPLOY_SUCCESS_CLOSE_DELAY_MS = 1500;
 
 	interface GitCredential {
 		id: number;
@@ -98,7 +101,6 @@
 		open: boolean;
 		gitStack?: GitStack | null;
 		convertStackName?: string | null;
-		untrackedStackName?: string | null;
 		environmentId?: number | null;
 		/** Environments to pick from when creating a new stack with several on screen. */
 		envChoices?: { id: number; name: string }[];
@@ -109,6 +111,8 @@
 		onConvertToLocal?: (() => void) | null;
 		onSaved: () => void;
 		onOpenStackView?: (tab: 'editor' | 'graph') => void;
+		/** Existing external stack being intentionally converted to Git. */
+		adoptionTarget?: { stackName: string; environmentId: number | null; displayName?: string; envPath?: string | null } | null;
 		/** Called when a new repository is created inline (via Browse) so the parent can refresh the repos list */
 		onRepositoryCreated?: () => void;
 	}
@@ -117,7 +121,7 @@
 		open = $bindable(),
 		gitStack = null,
 		convertStackName = null,
-		untrackedStackName = null,
+		adoptionTarget = null,
 		environmentId = null,
 		envChoices = [],
 		icon = null,
@@ -129,6 +133,7 @@
 		onOpenStackView,
 		onRepositoryCreated
 	}: Props = $props();
+	const isAdopting = $derived(adoptionTarget !== null && gitStack === null);
 	// Settings as last loaded. Editor/Graph open a different modal that reloads the
 	// saved stack, so switching with unsaved edits would silently drop them.
 	let savedSettings = $state<string | null>(null);
@@ -212,11 +217,14 @@
 	// Ok/fail run tally shown on the Backups tab (edit mode only).
 	let backupTally = $state<{ ok: number; failed: number }>({ ok: 0, failed: 0 });
 	let backupTallyLoaded = $state(false);
-	const effectiveEnvId = $derived(gitStack?.environmentId ?? environmentId ?? null);
+	const effectiveEnvId = $derived(gitStack?.environmentId ?? adoptionTarget?.environmentId ?? environmentId ?? null);
 	const effectiveEnvRow = $derived(
 		$environments.find((e) => e.id === (effectiveEnvId ?? $fallbackEnv?.id)) ?? null
 	);
 	const effectiveEnvName = $derived(effectiveEnvRow?.name ?? $fallbackEnv?.name);
+	const isHawserAdoption = $derived(isAdopting && $environments.some((env) =>
+		env.id === effectiveEnvId && isHawserConnectionType(env.connectionType)
+	));
 
 	async function loadBackupTally() {
 		if (backupTallyLoaded || !gitStack) return;
@@ -549,6 +557,24 @@
 
 	// Git repository browse state
 	let showGitRepoBrowser = $state(false);
+	// Convert to Git: the project's existing Compose file, chosen on Dockhand's or the agent's filesystem.
+	let showExistingComposeBrowser = $state(false);
+	let existingComposeBrowseRoot = $state<{ root?: string; path?: string }>({});
+	let existingComposePath = $state('');
+	const existingProjectDir = $derived(existingComposePath ? existingComposePath.replace(/\/[^/]*$/, '') || '/' : '');
+
+	async function openExistingComposeBrowser() {
+		if (!adoptionTarget) return;
+		// Start in the project's working_dir (falling back to STACKS_DIR), confined to its host-attached root.
+		const response = await fetch(appendEnvParam(`/api/stacks/${encodeURIComponent(adoptionTarget.stackName)}/browse-root`, effectiveEnvId));
+		const data = await response.json().catch(() => ({}));
+		if (!response.ok) {
+			toast.error(data.error || 'Failed to locate stack files');
+			return;
+		}
+		existingComposeBrowseRoot = data;
+		showExistingComposeBrowser = true;
+	}
 	let gitBrowserApiUrl = $state('');
 	let gitBrowserError = $state<string | null>(null);
 	let temporaryCloneToken = $state<string | null>(null);
@@ -618,17 +644,16 @@
 	let isInitializing = $state(false);
 	const isConvertMode = $derived(!!convertStackName && !gitStack);
 	// A brand-new stack with several environments on screen: the user picks where it goes.
-	// Converting or taking over a stack keeps the environment of the row it came from.
-	const pickCreateEnv = $derived(!gitStack && !convertStackName && !untrackedStackName && envChoices.length > 1);
+	// Converting or adopting a stack keeps the environment of the row it came from.
+	const pickCreateEnv = $derived(!gitStack && !convertStackName && !isAdopting && envChoices.length > 1);
 	let pickedCreateEnvId = $state<number | null>(null);
 	let envPickOpened = false;
 	$effect(() => {
 		if (open && !envPickOpened && pickCreateEnv) pickedCreateEnvId = initialEnvPick(envChoices, environmentId, $fallbackEnv?.id);
 		envPickOpened = open;
 	});
-	const createEnvId = $derived(pickCreateEnv ? (pickedCreateEnvId ?? environmentId) : environmentId);
-	const isUntrackedCreateMode = $derived(!!untrackedStackName && !gitStack);
-	const usesExistingStackName = $derived(isConvertMode || isUntrackedCreateMode);
+	const createEnvId = $derived(pickCreateEnv ? (pickedCreateEnvId ?? effectiveEnvId) : effectiveEnvId);
+	const usesExistingStackName = $derived(isConvertMode || isAdopting);
 	const conversionDataReady = $derived(
 		!isConvertMode || (localStackEnvVarsLoaded && secretProviderBindingLoaded)
 	);
@@ -636,9 +661,9 @@
 	$effect(() => {
 		if (open) {
 			// The init key identifies the TARGET across all four modes, because convert,
-			// untracked-create and create all have gitStack=null and must each re-init the
-			// form (stack name, title, env load) when the modal reopens in a different mode.
-			const currentStackKey = gitStack ? `git:${gitStack.id}` : convertStackName ? `convert:${convertStackName}` : untrackedStackName ? `untracked:${untrackedStackName}` : 'create';
+			// adoption and create all have gitStack=null and must each re-init the form
+			// (stack name, title, env load) when the modal reopens in a different mode.
+			const currentStackKey = gitStack ? `git:${gitStack.id}` : convertStackName ? `convert:${convertStackName}` : adoptionTarget ? `adopt:${adoptionTarget.stackName}` : 'create';
 			if (lastInitializedStackKey !== currentStackKey && !isInitializing) {
 				lastInitializedStackKey = currentStackKey;
 				isInitializing = true;
@@ -979,6 +1004,7 @@
 	});
 
 	async function resetForm() {
+		existingComposePath = '';
 		savedSettings = null;
 		pendingStackView = null;
 		// Clear state BEFORE async loads to avoid race conditions
@@ -1104,7 +1130,7 @@
 			if (!localStackEnvVarsLoaded || !secretProviderBindingLoaded) {
 				formError = m.stacks_git_error_conversion_settings_load_failed();
 			}
-		} else {
+		} else if (adoptionTarget) {
 			formRepoMode = repositories.length > 0 ? 'existing' : 'new';
 			formRepositoryId = null;
 			formNewRepoName = '';
@@ -1115,8 +1141,8 @@
 			formNewRepoAutoUpdateCron = '0 3 * * *';
 			formNewRepoWebhookEnabled = false;
 			formNewRepoWebhookSecret = '';
-			formStackName = untrackedStackName || '';
-			formStackNameUserModified = !!untrackedStackName;
+			formStackName = adoptionTarget.stackName;
+			formStackNameUserModified = true;
 			formComposePath = 'compose.yaml';
 			formComposePaths = ['compose.yaml'];
 			formComposePathBrowsed = false;
@@ -1131,14 +1157,43 @@
 			editHadWebhookSecret = false;
 			formStackAutoUpdate = false;
 			formStackAutoUpdateCron = '0 3 * * *';
-			formDeployNow = !!untrackedStackName;
+			formDeployNow = true;
+			formSecretProviderId = null;
+		} else {
+			formRepoMode = repositories.length > 0 ? 'existing' : 'new';
+			formRepositoryId = null;
+			formNewRepoName = '';
+			formNewRepoUrl = '';
+			formNewRepoBranch = 'main';
+			formNewRepoCredentialId = null;
+			formNewRepoAutoUpdate = false;
+			formNewRepoAutoUpdateCron = '0 3 * * *';
+			formNewRepoWebhookEnabled = false;
+			formNewRepoWebhookSecret = '';
+			formStackName = '';
+			formStackNameUserModified = false;
+			formComposePath = 'compose.yaml';
+			formComposePaths = ['compose.yaml'];
+			formComposePathBrowsed = false;
+			formEnvFilePath = null;
+			formContextDir = null;
+			formBuildOnDeploy = false;
+			formNoBuildCache = false;
+			formRepullImages = false;
+			formForceRedeploy = false;
+			formStackWebhookEnabled = false;
+			formStackWebhookSecret = '';
+			editHadWebhookSecret = false;
+			formStackAutoUpdate = false;
+			formStackAutoUpdateCron = '0 3 * * *';
+			formDeployNow = false;
 			formSecretProviderId = null;
 		}
 	}
 
 	async function loadSecretProviderBindingForStack(stackName: string) {
 		try {
-			const url = environmentId ? `/api/stacks/sources?env=${environmentId}` : '/api/stacks/sources';
+			const url = effectiveEnvId ? `/api/stacks/sources?env=${effectiveEnvId}` : '/api/stacks/sources';
 			const response = await fetch(url);
 			if (!response.ok) return;
 			const sourceMap = await response.json();
@@ -1193,6 +1248,7 @@
 	async function saveGitStack(deployAfterSave: boolean = false) {
 		if (isInitializing || !conversionDataReady) return;
 
+		const deploying = deployAfterSave || isAdopting;
 		errors = {};
 		let hasErrors = false;
 
@@ -1251,7 +1307,9 @@
 		if (hasErrors) return;
 
 		// Check if stack already exists only when a new project name is being created.
-		// Internal conversions and explicit untracked takeovers reuse an existing name.
+		// Internal conversions reuse an existing name; adoption has already selected the
+		// authoritative external row. Ordinary creation keeps the client-side warning as a
+		// convenience only.
 		if (!gitStack && !usesExistingStackName) {
 			try {
 				const stacksResponse = await fetch(`/api/stacks?env=${createEnvId}`);
@@ -1281,7 +1339,6 @@
 
 			let body: any = {
 				stackName: formStackName,
-				...(isUntrackedCreateMode ? { takeOverExternalStack: true } : {}),
 				composePath: formComposePath || 'compose.yaml',
 				composePaths: explicitComposePaths(),
 				envFilePath: formEnvFilePath,
@@ -1291,7 +1348,9 @@
 				noBuildCache: formNoBuildCache,
 				repullImages: formRepullImages,
 				forceRedeploy: formForceRedeploy,
-				deployNow: isUntrackedCreateMode || deployAfterSave,
+				deployNow: isAdopting ? true : deployAfterSave,
+				adoptExternal: isAdopting,
+				...(isAdopting && existingComposePath ? { existingComposePath } : {}),
 				...((isConvertMode && !secretProviderBindingLoaded) ||
 					(gitStack && !secretProviderBindingLoaded && !secretProviderChanged)
 					? {}
@@ -1353,7 +1412,7 @@
 			// Live-stream the compose output into the shared window when deploying, so
 			// "Save and deploy" shows progress like StackModal's "Save & redeploy".
 			// (A plain save with no deploy has no output to show.)
-			if (deployAfterSave) {
+			if (deploying) {
 				outputTitle = m.stacks_git_output_title_deploying({ name: formStackName.trim() });
 				outputLines = [];
 				outputRunning = true;
@@ -1370,12 +1429,12 @@
 				body: JSON.stringify(body)
 			});
 
-			const data = deployAfterSave
+			const data = deploying
 				? await readJobResponse(response, (line) => (outputLines = [...outputLines, line]))
 				: await readJobResponse(response);
 
 			if (!response.ok) {
-				if (deployAfterSave) {
+				if (deploying) {
 					// A pre-deploy failure (e.g. git sync) streams no lines, so surface
 					// the error text in the window instead of "No logs available".
 					if (outputLines.length === 0 && data.error) outputLines = String(data.error).split('\n');
@@ -1394,7 +1453,7 @@
 
 			// Check if deployment failed
 			const deployResult = data.deployResult as { success?: boolean; error?: string } | undefined;
-			if (deployAfterSave) {
+			if (deploying) {
 				const ok = !(deployResult && !deployResult.success);
 				// The sync phase (clone/pull) fails before any compose line streams, so
 				// on a failure with no streamed output, show the error text.
@@ -1417,9 +1476,19 @@
 
 			deploysReloadKey++; // a new run was recorded; refresh the Deploys tab
 			onSaved();
-			// With a deploy, leave the modal open behind the output window so the user
-			// can review the log; a plain save closes as before.
-			if (!deployAfterSave) onClose();
+			switch (saveCloseTiming(deploying, true)) {
+				case 'close':
+					onClose();
+					break;
+				case 'close-delayed':
+					setTimeout(() => {
+						outputOpen = false;
+						onClose();
+					}, DEPLOY_SUCCESS_CLOSE_DELAY_MS);
+					break;
+				case 'stay-open':
+					break;
+			}
 		} catch (error) {
 			formError = m.stacks_git_error_save_failed();
 		} finally {
@@ -1445,7 +1514,7 @@
 	// Auto-populate stack name from selected repo and compose path (only if user hasn't manually edited
 	// AND the path wasn't set via the Browse button — Browse already sets the optimal name from parent dir).
 	$effect(() => {
-		if (formRepoMode === 'existing' && formRepositoryId && !gitStack && !formStackNameUserModified && !formComposePathBrowsed) {
+		if (formRepoMode === 'existing' && formRepositoryId && !gitStack && !isAdopting && !formStackNameUserModified && !formComposePathBrowsed) {
 			const repo = repositories.find(r => r.id === formRepositoryId);
 			if (repo) {
 				// Normalize repo name: lowercase, spaces/underscores to hyphens, strip invalid chars
@@ -1598,14 +1667,14 @@
 									</span>
 								{/if}
 							{:else}
-								{isConvertMode ? m.stacks_git_convert_to_git() : m.stacks_git_title_create()}
+								{isAdopting ? 'Convert to Git' : isConvertMode ? m.stacks_git_convert_to_git() : m.stacks_git_title_create()}
 								{#if pickCreateEnv}
 									<HeaderEnvPicker bind:value={pickedCreateEnvId} choices={envChoices} />
 								{/if}
 							{/if}
 						</Dialog.Title>
 						<Dialog.Description class="text-xs text-zinc-500 dark:text-zinc-400">
-							{gitStack ? m.stacks_git_description_edit() : isConvertMode ? m.stacks_git_description_convert({ name: convertStackName ?? '' }) : m.stacks_git_description_create()}
+							{isAdopting ? (existingComposePath ? 'Reuse the running Compose project without moving its original files' : 'Take over the running Compose project from a Git repository') : gitStack ? m.stacks_git_description_edit() : isConvertMode ? m.stacks_git_description_convert({ name: convertStackName ?? '' }) : m.stacks_git_description_create()}
 						</Dialog.Description>
 						<div class="flex items-center gap-2 mt-1">
 							<Badge variant="outline" class="text-2xs py-0 px-1.5">
@@ -1989,16 +2058,50 @@
 					id="stack-name"
 					bind:value={formStackName}
 					placeholder={m.stacks_git_stack_name_placeholder()}
-					class="max-md:h-11 {errors.stackName ? 'border-destructive focus-visible:ring-destructive' : ''}"
 					disabled={usesExistingStackName}
+					class="max-md:h-11 {errors.stackName ? 'border-destructive focus-visible:ring-destructive' : ''}"
 					oninput={() => { errors.stackName = undefined; formStackNameUserModified = true; }}
 				/>
 				{#if errors.stackName}
 					<p class="text-xs text-destructive">{errors.stackName}</p>
 				{:else}
-					<p class="text-xs text-muted-foreground">{m.stacks_git_stack_name_hint()}</p>
+					<p class="text-xs text-muted-foreground">{isAdopting ? 'The existing stack name and Compose project are preserved.' : m.stacks_git_stack_name_hint()}</p>
 				{/if}
 			</div>
+			{#if isAdopting}
+				<div class="space-y-2">
+					<Label for="existing-compose-path">Existing Compose file <span class="font-normal text-muted-foreground">(optional)</span></Label>
+					<div class="flex items-center gap-1">
+						<Input
+							id="existing-compose-path"
+							value={existingComposePath}
+							readonly
+							placeholder={isHawserAdoption ? 'Select the Compose file on the Hawser host' : 'Select the Compose file on Dockhand\'s filesystem'}
+							class="flex-1 max-md:h-11 font-mono text-xs"
+						/>
+						{#if existingComposePath}
+							<Button variant="outline" size="sm" type="button" title="Clear selection" class="shrink-0" onclick={() => { existingComposePath = ''; }}>
+								<X class="w-4 h-4" />
+							</Button>
+						{/if}
+						<Button variant="outline" size="sm" type="button" title="Browse files" class="shrink-0" onclick={openExistingComposeBrowser}>
+							<FolderOpen class="w-4 h-4" />
+						</Button>
+					</div>
+					<p class="text-xs text-muted-foreground">{existingComposePath
+						? 'Its directory stays in place: Dockhand keeps the Git checkout separate, publishes tracked files into it, and runs Compose there.'
+						: 'Leave empty when the project\'s files are gone: the repository deploys to Dockhand\'s stack directory, like a new Git stack.'}</p>
+				</div>
+				<div class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-muted-foreground">
+					<p class="font-medium text-foreground">{existingComposePath ? 'Existing services stay running.' : 'Existing services are taken over by the Git deployment.'}</p>
+					<p class="mt-1">Compose <code class="rounded bg-muted px-1">up</code> reuses project "{adoptionTarget?.stackName}"{isHawserAdoption ? ' on Hawser' : ''}.</p>
+					{#if existingComposePath}
+						<p class="mt-1 text-amber-700 dark:text-amber-300">Git-tracked files replace files with matching paths in {existingProjectDir}. Unrelated files and bind-mount data are kept.</p>
+					{:else}
+						<p class="mt-1 text-amber-700 dark:text-amber-300">Relative bind mounts resolve against Dockhand's stack directory, not the project's old directory.</p>
+					{/if}
+				</div>
+			{/if}
 
 			{#if gitStack?.stackName}
 				<div class="space-y-2">
@@ -2070,7 +2173,7 @@
 							class="flex-1 max-md:h-11"
 							oninput={() => { clearPreviewState(); if (i === 0) formComposePath = formComposePaths[i]; }}
 						/>
-						{#if formRepoMode === 'existing' ? !!formRepositoryId : !!formNewRepoUrl.trim()}
+						{#if isAdopting || (formRepoMode === 'existing' ? !!formRepositoryId : !!formNewRepoUrl.trim())}
 						<Button
 							variant="outline" size="sm"
 							onclick={() => gitBrowseForRow(i)}
@@ -2123,7 +2226,7 @@
 							class="max-md:h-11"
 							oninput={clearPreviewState}
 					/>
-				<p class="text-xs text-muted-foreground">{m.stacks_git_env_file_hint()}</p>
+				<p class="text-xs text-muted-foreground">{isAdopting && !formEnvFilePath ? 'Leave empty to preserve the current environment file.' : m.stacks_git_env_file_hint()}</p>
 			</div>
 
 			<!-- Context directory -->
@@ -2275,7 +2378,7 @@
 								<p class="text-xs text-muted-foreground">{m.stacks_git_deploy_now_hint()}</p>
 							</div>
 						</div>
-						<TogglePill bind:checked={formDeployNow} disabled={isUntrackedCreateMode} />
+						<TogglePill bind:checked={formDeployNow} />
 					</div>
 				</div>
 			{/if}
@@ -2376,6 +2479,16 @@
 							{m.stacks_git_saving()}
 						{:else}
 							{m.stacks_git_save_changes()}
+						{/if}
+					</Button>
+				{:else if isAdopting}
+					<Button class="max-md:order-1 max-md:col-span-2 max-md:min-h-11 max-md:w-full" onclick={() => saveGitStack(true)} disabled={formSaving}>
+						{#if formSaving}
+							<Loader2 class="w-4 h-4 mr-1 animate-spin" />
+							Adopting...
+						{:else}
+							<Rocket class="w-4 h-4" />
+							Deploy from Git
 						{/if}
 					</Button>
 				{:else}
@@ -2493,6 +2606,19 @@
 	{/if}
 {/snippet}
 
+<FilesystemBrowser
+	bind:open={showExistingComposeBrowser}
+	title="Select the existing Compose file"
+	icon={FolderOpen}
+	description={isHawserAdoption ? 'Browse files the Hawser agent can access' : 'Browse files Dockhand can access'}
+	selectFilter={/\.ya?ml$/i}
+	selectMode="file"
+	apiUrl={appendEnvParam('/api/stacks/host-files', effectiveEnvId)}
+	rootPath={existingComposeBrowseRoot.root}
+	initialPath={existingComposeBrowseRoot.path}
+	onSelect={(path) => { existingComposePath = path; }}
+	onClose={() => showExistingComposeBrowser = false}
+/>
 <!-- Git repository filesystem browser -->
 <!-- Opens when user clicks Browse next to the compose file path field -->
 <FilesystemBrowser

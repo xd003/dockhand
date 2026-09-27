@@ -18,6 +18,7 @@ import {
 	execGit,
 	getChangedFilesInDir,
 	computeSyncDeletionPlan,
+	publishesTrackedGitFilesOnly,
 	notifyGitSync,
 	getGitReposDir,
 	stackRepoPath,
@@ -459,7 +460,9 @@ export async function syncGitStack(stackId: number, _onProgress?: ProgressCallba
 			changedInComposeDir: updated,
 			diffBaselineCommit: previousCommit,
 			sourceDir: reviewBaseDir(gitStack),
-			stackId
+			stackId,
+			trackedOnly: await publishesTrackedGitFilesOnly(gitStack.environmentId),
+			envFileName
 		});
 
 		// Update git stack status
@@ -744,7 +747,9 @@ async function deployGitStackWithProgressCore(
 			changedInComposeDir: updated,
 			diffBaselineCommit: previousCommit,
 			sourceDir: reviewBaseDir(gitStack),
-			stackId
+			stackId,
+			trackedOnly: await publishesTrackedGitFilesOnly(gitStack.environmentId),
+			envFileName
 		});
 
 		// Update git stack status

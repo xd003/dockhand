@@ -5,6 +5,7 @@ import {
 	createGitStack,
 	deleteGitStack,
 	getGitCredentials,
+	getEnvironment,
 	getGitRepository,
 	createGitRepository,
 	getGitRepositories,
@@ -26,6 +27,7 @@ import { createJobResponse } from '$lib/server/sse';
 import { allowSecretlessWebhook, webhookConfigRequiresSecret } from '$lib/server/webhook-secret-policy';
 import { deniesEnvScope } from '$lib/server/env-scope';
 import { registerSchedule } from '$lib/server/scheduler';
+import { isHawserConnection } from '$lib/server/stacks';
 
 // Stack name validation: Docker Compose requires lowercase; must start with a
 // letter or number, and contain only lowercase letters, numbers, hyphens, underscores
@@ -72,7 +74,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 /**
  * @openapi
  * summary: Create a git-deployed stack (from an existing repo or new repo url/branch)
- * description: With `url` instead of `repositoryId`, a repository record named after the stack (or `repoName`) is created; when a record with that name that no stack uses points at the same URL and credential (for example left by a deleted stack), it is reused and a different `branch` becomes the stack's own branch; a record with that name in use or for another URL makes the new one `<name>-2`, `<name>-3` and so on.
+ * description: With `url` instead of `repositoryId`, a repository record named after the stack (or `repoName`) is created; when a record with that name that no stack uses points at the same URL and credential (for example left by a deleted stack), it is reused and a different `branch` becomes the stack's own branch; a record with that name in use or for another URL makes the new one `<name>-2`, `<name>-3` and so on. Git checkouts remain on Dockhand. On Hawser environments, deploying publishes selected Git files to the bound Hawser directory without creating a Dockhand stack-file copy.
  * body: {stackName:string!, environmentId:integer, repositoryId:integer, url:string, branch:string, credentialId:integer, repoName:string, composePath:string, composePaths:array<string>, envFilePath:string, contextDir:string, secretProviderId:integer, webhookEnabled:boolean, webhookSecret:string, takeOverExternalStack:boolean}
  * resp-400: Invalid stack name, or secretProviderId is not a number/null
  * resp-403: Permission denied (needs stacks:create; binding a secret provider also needs secrets:view), or the environment is missing or out of scope (Enterprise non-admin)
@@ -303,11 +305,14 @@ export const POST: RequestHandler = async (event) => {
 		const { webhookSecret: _newSecret, ...safeGitStackRest } = gitStack;
 		const safeGitStack = { ...safeGitStackRest, hasWebhookSecret: !!_newSecret };
 
-		// Create stack_sources entry so the stack appears in the list immediately
+		// Create stack_sources entry so the stack appears in the list immediately.
+		// A new Hawser stack has no Dockhand-side stack-file staging directory.
+		const environment = data.environmentId ? await getEnvironment(data.environmentId) : null;
 		await upsertStackSource({
 			stackName: trimmedStackName,
 			environmentId: data.environmentId || null,
 			sourceType: 'git',
+			fileLocation: isHawserConnection(environment) ? 'hawser' : 'dockhand',
 			gitRepositoryId: repositoryId,
 			gitStackId: gitStack.id,
 			secretProviderId: data.secretProviderId ?? null

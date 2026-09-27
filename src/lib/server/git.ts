@@ -23,6 +23,7 @@ import { permissionDeniedMessage } from './git-error';
 import {
 	getGitRepository,
 	getGitRepositories,
+	getEnvironment,
 	getGitCredential,
 	getGitStack,
 	getEnvironments,
@@ -48,6 +49,7 @@ import {
 	parseManifest,
 	serializeManifest,
 	hashDirFiles,
+	trackedGitFiles,
 	computeDeletions,
 	buildNextManifest,
 	canSkipTreeRehash,
@@ -57,6 +59,7 @@ import {
 	formatChangeTable,
 	skipReasonMessage,
 	deletionSafetyCheck,
+	isSafeRelPath,
 	type DeletionPlan,
 	type DeletionApplyResult,
 	type DeletionSkip,
@@ -139,6 +142,7 @@ import {
 	GIT_REPOS_DIR,
 	stackRepoPath
 } from './git-paths';
+import { isHawserConnectionType } from '../shared/repo-predicates';
 export { getGitReposDir, getRepoPath, sanitizeRepoName, stackRepoPath, GIT_REPOS_DIR };
 
 /**
@@ -383,12 +387,20 @@ export async function getChangedFilesInDir(
 }
 
 /**
+ * Git stacks publishing into a directory Dockhand does not exclusively own (a Hawser root)
+ * receive only Git-tracked checkout files.
+ */
+export async function publishesTrackedGitFilesOnly(environmentId: number | null): Promise<boolean> {
+	return environmentId != null && isHawserConnectionType((await getEnvironment(environmentId))?.connectionType);
+}
+/**
  * Compute the deletion plan for a sync: hash the new clone's compose dir and
  * diff against the manifest from the last sync. Deletions converge the deploy
  * dir toward the clone state; the applier additionally verifies each file's
  * disk hash. A sanity guard blocks ALL deletions when the clone walk looks
  * broken (empty, or missing the compose file).
  */
+
 export async function computeSyncDeletionPlan(options: {
 	logPrefix: string;
 	composeDir: string; // absolute path inside the clone
@@ -398,8 +410,10 @@ export async function computeSyncDeletionPlan(options: {
 	diffBaselineCommit?: string | null;
 	sourceDir?: string;
 	stackId?: number;
+	trackedOnly?: boolean;
+	envFileName?: string;
 }): Promise<{ plan: DeletionPlan; newFiles: Record<string, string>; previousManifest: SyncManifest; sourceDir?: string }> {
-	const { logPrefix, composeDir, composeFileName, rawManifest, changedInComposeDir, diffBaselineCommit, sourceDir, stackId } = options;
+	const { logPrefix, composeDir, composeFileName, rawManifest, changedInComposeDir, diffBaselineCommit, sourceDir, stackId, trackedOnly, envFileName } = options;
 
 	const previousManifest = parseManifest(rawManifest);
 	const manifestSize = Object.keys(previousManifest.files).length;
@@ -414,7 +428,14 @@ export async function computeSyncDeletionPlan(options: {
 		return { plan: { toDelete: [], skipped: [] }, newFiles: { ...previousManifest.files }, previousManifest, sourceDir };
 	}
 
-	const newFiles = hashDirFiles(composeDir);
+	const publishedPaths = trackedOnly ? trackedGitFiles(composeDir) : undefined;
+	if (publishedPaths && envFileName) {
+		if (!isSafeRelPath(envFileName)) {
+			throw new Error(`Configured Git env file "${envFileName}" is outside the published Compose directory`);
+		}
+		publishedPaths.add(envFileName);
+	}
+	const newFiles = hashDirFiles(composeDir, publishedPaths);
 
 	// An older manifest without a recorded directory that matches this tree exactly
 	// belongs to it: record the directory now, so later syncs take the fast path again

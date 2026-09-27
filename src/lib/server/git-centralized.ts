@@ -41,6 +41,7 @@ import {
 	execGit,
 	getChangedFilesInDir,
 	computeSyncDeletionPlan,
+	publishesTrackedGitFilesOnly,
 	notifyGitSync,
 	getRepoPath,
 	getGitReposDir,
@@ -644,7 +645,9 @@ export async function syncGitStack(stackId: number, onProgress?: ProgressCallbac
 			changedInComposeDir: updated,
 			diffBaselineCommit: previousCommit,
 			sourceDir: reviewBaseDir(gitStack),
-			stackId
+			stackId,
+			trackedOnly: await publishesTrackedGitFilesOnly(gitStack.environmentId),
+			envFileName
 		});
 
 		// Update git stack status

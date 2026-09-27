@@ -191,6 +191,7 @@
 	let stackModalReadonly = $state(false);
 	let stackModalGitInfo = $state<{ commit?: string; url?: string; branch?: string } | null>(null);
 	let stackModalSource = $state<{ sourceType: string; repository?: { url?: string; branch?: string } | null; gitStack?: { lastCommit?: string | null } | null } | null>(null);
+	let stackModalInitialTab = $state<'editor' | 'graph'>('editor');
 	let editingGitStack = $state<any>(null);
 	// The environment the git modal operates in (the row's env in the multi view).
 	let editingGitStackEnvId = $state<number | null>(null);
@@ -1652,14 +1653,7 @@
 		}
 	}
 
-	async function openGitModal(gitStack?: any, stackName?: string | null, isUntracked = false, env: number | null = multi ? null : envId) {
-		editingGitStack = gitStack || null;
-		// The environment the git operation targets: an existing git stack carries its
-		// own, otherwise the convert/create path passes the row's env.
-		editingGitStackEnvId = gitStack?.environmentId ?? env;
-		convertingStackName = isUntracked ? null : stackName || null;
-		untrackedStackName = isUntracked ? stackName || null : null;
-		// Fetch repositories and credentials before opening modal
+	async function loadGitModalData() {
 		try {
 			const [reposRes, credsRes] = await Promise.all([
 				fetch('/api/git/repositories'),
@@ -1672,6 +1666,17 @@
 			gitRepositories = [];
 			gitCredentials = [];
 		}
+	}
+
+	async function openGitModal(gitStack?: any, stackName?: string | null, isUntracked = false, env: number | null = multi ? null : envId) {
+		editingGitStack = gitStack || null;
+		// The environment the git operation targets: an existing git stack carries its
+		// own, otherwise the convert/create path passes the row's env.
+		editingGitStackEnvId = gitStack?.environmentId ?? env;
+		convertingStackName = isUntracked ? null : stackName || null;
+		untrackedStackName = isUntracked ? stackName || null : null;
+		// Fetch repositories and credentials before opening a new modal.
+		await loadGitModalData();
 		showGitModal = true;
 	}
 
@@ -1945,9 +1950,10 @@
 		showEditModal = true;
 	}
 
-	function viewGitStack(stack: Row) {
+	function viewGitStack(stack: Row, initialTab: 'editor' | 'graph' = 'editor') {
 		editingStackName = stack.name;
 		editingStackEnvId = envOf(stack);
+		stackModalInitialTab = initialTab;
 		stackModalReadonly = true;
 		const src = getStackSource(stack);
 		stackModalSource = src;
@@ -1960,6 +1966,24 @@
 			branch: eff.branch
 		};
 		showEditModal = true;
+	}
+
+	function openGitStackView(tab: 'editor' | 'graph') {
+		if (!editingGitStack) return;
+		const stackEnvId = editingGitStack.environmentId ?? editingGitStackEnvId ?? envId;
+		const matchingStack = stacks.find((s) => s.name === editingGitStack.stackName && (!multi || envOf(s) === stackEnvId));
+		viewGitStack(matchingStack ?? ({ name: editingGitStack.stackName, envId: stackEnvId } as Row), tab);
+		showGitModal = false;
+	}
+
+	function openCurrentGitSettings() {
+		const gitStack = stackModalSource?.gitStack;
+		if (!gitStack) return;
+		editingGitStack = gitStack;
+		editingGitStackEnvId = gitStack.environmentId ?? editingStackEnvId ?? envId;
+		showGitModal = true;
+		showEditModal = false;
+		void loadGitModalData();
 	}
 
 	function getStatusClasses(status: string): string {
@@ -4146,6 +4170,8 @@
 	readonly={stackModalReadonly}
 	gitInfo={stackModalGitInfo}
 	stackSource={stackModalSource}
+	initialTab={stackModalInitialTab}
+	onEditGitSettings={$canAccess('stacks', 'edit') ? openCurrentGitSettings : undefined}
 	onCreateInternally={$canAccess('stacks', 'create') && !stackSources[editingStackName] ? () => {
 		showEditModal = false;
 		createTakeoverName = editingStackName;
@@ -4196,6 +4222,7 @@
 	}}
 	onConvertToLocal={editingGitStack ? () => convertGitStackToLocal(editingGitStack.stackName, editingGitStack.id) : null}
 	onSaved={fetchStacks}
+	onOpenStackView={openGitStackView}
 	onRepositoryCreated={async () => {
 		try {
 			const reposRes = await fetch('/api/git/repositories');

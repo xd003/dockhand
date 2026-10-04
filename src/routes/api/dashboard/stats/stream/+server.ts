@@ -69,6 +69,7 @@ async function getEnvironmentStatsProgressive(
 		socketPath: env.socketPath ?? undefined,
 		collectActivity: env.collectActivity,
 		collectMetrics: env.collectMetrics ?? true,
+		collectContainerMetrics: env.collectContainerMetrics !== false,
 		scannerEnabled: false,
 		updateCheckEnabled: false,
 		updateCheckAutoUpdate: false,
@@ -402,11 +403,15 @@ async function getEnvironmentStatsProgressive(
 		// calls; without a recent report (metrics off, edge env) the shared snapshot is used,
 		// unless the environment runs too many containers to sample on every refresh.
 		const topContainersPromise = containersPromise.then(async (containers) => {
-			const runningIds = new Set<string>(containers.filter((c: any) => c.state === 'running').map((c: any) => c.id));
-			envStats.topContainers = reportedTopContainers(getTopContainers(env.id, topMaxAgeMs), runningIds, TOP_CONTAINERS_LIMIT)
-				?? (topFromSnapshotAllowed(runningIds.size)
-					? topContainersByCpu(await withTimeout(containerStatsCache.get(env.id), 15000, null), TOP_CONTAINERS_LIMIT)
-					: []);
+			if (env.collectContainerMetrics === false) {
+				envStats.topContainers = [];
+			} else {
+				const runningIds = new Set<string>(containers.filter((c: any) => c.state === 'running').map((c: any) => c.id));
+				envStats.topContainers = reportedTopContainers(getTopContainers(env.id, topMaxAgeMs), runningIds, TOP_CONTAINERS_LIMIT)
+					?? (topFromSnapshotAllowed(runningIds.size)
+						? topContainersByCpu(await withTimeout(containerStatsCache.get(env.id), 15000, null), TOP_CONTAINERS_LIMIT)
+						: []);
+			}
 			envStats.loading!.topContainers = false;
 
 			onPartialUpdate({
@@ -521,6 +526,7 @@ export const GET: RequestHandler = async ({ request, cookies }) => {
 				socketPath: env.socketPath ?? undefined,
 				collectActivity: env.collectActivity,
 				collectMetrics: env.collectMetrics ?? true,
+				collectContainerMetrics: env.collectContainerMetrics !== false,
 				labels: parseLabels(env.labels),
 				connectionType: (env.connectionType as 'socket' | 'direct' | 'hawser-standard' | 'hawser-edge') || 'socket',
 				// Initial loading state for all sections

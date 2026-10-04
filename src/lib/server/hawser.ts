@@ -15,6 +15,7 @@ import { isHealthTransition } from './subprocess-manager.js';
 import { pushMetric } from './metrics-store.js';
 import { edgeCpuPercent, edgeMemoryPercent } from './edge-metrics-core.js';
 import { collectionFor, collectionSwitches } from './collection-flags-core.js';
+import { getActivityOverrides } from './activity-overrides.js';
 import { secureGetRandomValues, secureRandomUUID } from './crypto-fallback.js';
 import { hashPassword, verifyPassword } from './auth.js';
 import { validateEdgeAgentDockerUniqueness } from './environment-docker-validation.js';
@@ -203,7 +204,12 @@ async function edgeCollection(environmentId: number): Promise<{ metrics: boolean
 		.select({ collectMetrics: environments.collectMetrics, collectActivity: environments.collectActivity })
 		.from(environments)
 		.where(eq(environments.id, environmentId));
-	const flags = { at: Date.now(), ...collectionFor(env ?? {}, collectionSwitches()) };
+	const ov = getActivityOverrides();
+	const effective = {
+		collectMetrics: ov.collectMetrics ?? env?.collectMetrics,
+		collectActivity: ov.collectActivity ?? env?.collectActivity
+	};
+	const flags = { at: Date.now(), ...collectionFor(effective, collectionSwitches()) };
 	edgeFlagsCache.set(environmentId, flags);
 	return flags;
 }

@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { EnvironmentNotFoundError } from '$lib/server/docker';
 import { authorize } from '$lib/server/authorize';
-import { hasEnvironments } from '$lib/server/db';
+import { hasEnvironments, isContainerMetricsDisabled } from '$lib/server/db';
 import { containerStatsCache } from '$lib/server/container-stats-cache';
 
 /**
@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		});
 	}
 
-	if (!await hasEnvironments() || !envIdNum) {
+	if (!await hasEnvironments() || !envIdNum || await isContainerMetricsDisabled(envIdNum)) {
 		return new Response('event: done\ndata: {}\n\n', {
 			headers: {
 				'Content-Type': 'text/event-stream',

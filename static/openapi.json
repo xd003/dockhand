@@ -12393,7 +12393,7 @@
         "tags": [
           "environments"
         ],
-        "summary": "Get the automatic image-prune schedule settings for an environment",
+        "summary": "Get the scheduled Docker cleanup settings for an environment (what `docker system prune` removes, per resource type)",
         "parameters": [
           {
             "name": "id",
@@ -12422,14 +12422,49 @@
                         "cronExpression": {
                           "type": "string"
                         },
-                        "pruneMode": {
+                        "containers": {
+                          "type": "boolean"
+                        },
+                        "networks": {
+                          "type": "boolean"
+                        },
+                        "images": {
                           "type": "string"
+                        },
+                        "volumes": {
+                          "type": "string"
+                        },
+                        "lastPruned": {
+                          "type": "string"
+                        },
+                        "lastResult": {
+                          "type": "object",
+                          "properties": {
+                            "containers": {
+                              "type": "integer"
+                            },
+                            "networks": {
+                              "type": "integer"
+                            },
+                            "volumes": {
+                              "type": "integer"
+                            },
+                            "images": {
+                              "type": "integer"
+                            },
+                            "spaceReclaimed": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       },
                       "required": [
                         "enabled",
                         "cronExpression",
-                        "pruneMode"
+                        "containers",
+                        "networks",
+                        "images",
+                        "volumes"
                       ]
                     }
                   },
@@ -12441,7 +12476,10 @@
                   "settings": {
                     "enabled": false,
                     "cronExpression": "0 3 * * 0",
-                    "pruneMode": "dangling"
+                    "containers": false,
+                    "networks": false,
+                    "images": "dangling",
+                    "volumes": "off"
                   }
                 }
               }
@@ -12471,7 +12509,7 @@
         "tags": [
           "environments"
         ],
-        "summary": "Save the automatic image-prune schedule for an environment (registers/unregisters the croner job)",
+        "summary": "Save the scheduled Docker cleanup for an environment (registers/unregisters the croner job)",
         "parameters": [
           {
             "name": "id",
@@ -12503,14 +12541,26 @@
                         "cronExpression": {
                           "type": "string"
                         },
-                        "pruneMode": {
+                        "containers": {
+                          "type": "boolean"
+                        },
+                        "networks": {
+                          "type": "boolean"
+                        },
+                        "images": {
+                          "type": "string"
+                        },
+                        "volumes": {
                           "type": "string"
                         }
                       },
                       "required": [
                         "enabled",
                         "cronExpression",
-                        "pruneMode"
+                        "containers",
+                        "networks",
+                        "images",
+                        "volumes"
                       ]
                     }
                   },
@@ -12524,7 +12574,10 @@
                   "settings": {
                     "enabled": true,
                     "cronExpression": "string",
-                    "pruneMode": "string"
+                    "containers": true,
+                    "networks": true,
+                    "images": "string",
+                    "volumes": "string"
                   }
                 }
               }
@@ -12561,7 +12614,16 @@
                   "cronExpression": {
                     "type": "string"
                   },
-                  "pruneMode": {
+                  "containers": {
+                    "type": "boolean"
+                  },
+                  "networks": {
+                    "type": "boolean"
+                  },
+                  "images": {
+                    "type": "string"
+                  },
+                  "volumes": {
                     "type": "string"
                   }
                 }
@@ -12569,7 +12631,10 @@
               "example": {
                 "enabled": true,
                 "cronExpression": "0 3 * * 0",
-                "pruneMode": "dangling"
+                "containers": true,
+                "networks": true,
+                "images": "all",
+                "volumes": "anonymous"
               }
             }
           }
@@ -12580,7 +12645,7 @@
         "tags": [
           "environments"
         ],
-        "summary": "Immediately run an image prune for an environment (outside its schedule)",
+        "summary": "Immediately run the scheduled Docker cleanup for an environment (outside its schedule)",
         "parameters": [
           {
             "name": "id",

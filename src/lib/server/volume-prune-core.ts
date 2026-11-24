@@ -15,18 +15,27 @@
 export const PROTECTED_VOLUME_NAMES = ['dockhand-grype-db', 'dockhand-trivy-db'] as const;
 
 /**
+ * Label Docker (23+) puts on a volume created without a name. `docker system prune
+ * --volumes` and a filterless `/volumes/prune` remove only volumes carrying it.
+ */
+export const ANONYMOUS_VOLUME_LABEL = 'com.docker.volume.anonymous';
+
+/**
  * Given the volume list (each with its in-use `usedBy` set) and the protected
  * names, return the names to prune: those that are UNUSED (`usedBy` empty) and
  * NOT protected. `usedBy` is computed by listVolumes against ALL containers
  * (running + stopped), so a volume held by a stopped container is correctly
  * treated as in-use and kept — matching Docker's own prune semantics.
+ * `anonymousOnly` narrows that to volumes carrying ANONYMOUS_VOLUME_LABEL.
  */
 export function selectVolumesToPrune(
-	volumes: Array<{ name: string; usedBy: unknown[] }>,
+	volumes: Array<{ name: string; usedBy: unknown[]; labels?: Record<string, string> }>,
 	protectedNames: readonly string[] = PROTECTED_VOLUME_NAMES,
+	anonymousOnly = false,
 ): string[] {
 	const protectedSet = new Set(protectedNames);
 	return volumes
 		.filter((v) => v.usedBy.length === 0 && !protectedSet.has(v.name))
+		.filter((v) => !anonymousOnly || (v.labels != null && ANONYMOUS_VOLUME_LABEL in v.labels))
 		.map((v) => v.name);
 }

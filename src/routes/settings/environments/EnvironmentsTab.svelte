@@ -677,7 +677,7 @@
 										</span>
 									{/if}
 									{#if env.imagePruneEnabled}
-										<span title={m.settings_envs_feature_image_prune()}>
+										<span title={m.settings_envs_feature_cleanup()}>
 											<Trash2 class="w-4 h-4 text-amber-500 glow-amber" />
 										</span>
 									{/if}

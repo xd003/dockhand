@@ -1021,7 +1021,7 @@
 							{:else if filterTypes[0] === 'env_update_check'}
 								{m.schedules_type_env_update_checks()}
 							{:else if filterTypes[0] === 'image_prune'}
-								{m.schedules_type_image_prune()}
+								{m.schedules_type_env_cleanup()}
 							{:else if filterTypes[0] === 'build_cache_prune'}
 								{m.schedules_type_build_cache_prune()}
 							{:else if filterTypes[0] === 'backup'}
@@ -1076,7 +1076,7 @@
 					</Select.Item>
 					<Select.Item value="image_prune">
 						<Trash2 class="w-4 h-4 mr-2 inline text-amber-500 drop-shadow-[0_0_3px_rgba(245,158,11,0.4)]" />
-						{m.schedules_type_image_prune()}
+						{m.schedules_type_env_cleanup()}
 					</Select.Item>
 					<Select.Item value="build_cache_prune">
 						<Trash2 class="w-4 h-4 mr-2 inline text-violet-500 drop-shadow-[0_0_3px_rgba(139,92,246,0.4)]" />

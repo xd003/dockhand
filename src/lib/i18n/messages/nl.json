@@ -4144,7 +4144,7 @@
 	"schedules_type_container_updates": "Container-updates",
 	"schedules_type_git_stack_syncs": "Git stack-syncs",
 	"schedules_type_env_update_checks": "Env update-controles",
-	"schedules_type_image_prune": "Image prune",
+	"schedules_type_env_cleanup": "Opschonen",
 	"schedules_type_build_cache_prune": "Build cache prune",
 	"schedules_type_repo_prune": "Repo prune",
 	"schedules_type_repo_check": "Repo-controle",
@@ -4777,7 +4777,7 @@
 	"envmodal_toast_token_generate_failed": "Genereren van token mislukt",
 	"envmodal_tab_general": "Algemeen",
 	"envmodal_tab_updates": "Updates",
-	"envmodal_tab_prune": "Prune",
+	"envmodal_tab_cleanup": "Opschonen",
 	"envmodal_tab_notifications": "Notificaties",
 	"envmodal_tab_reports": "Rapporten",
 	"envmodal_remove_custom_icon": "Aangepast icoon verwijderen",
@@ -5049,10 +5049,10 @@
 	"settings_envs_event_group_system": "Systeemgebeurtenissen",
 	"settings_envs_event_image_pulled": "Image gepulld",
 	"settings_envs_event_image_pulled_desc": "Wanneer een nieuwe image wordt gepulld",
-	"settings_envs_event_image_prune_success": "Image-prune voltooid",
-	"settings_envs_event_image_prune_success_desc": "Geplande image-prune succesvol voltooid",
-	"settings_envs_event_image_prune_failed": "Image-prune mislukt",
-	"settings_envs_event_image_prune_failed_desc": "Geplande image-prune mislukt",
+	"settings_envs_event_cleanup_success": "Opschonen voltooid",
+	"settings_envs_event_cleanup_success_desc": "Geplande Docker-opschoning heeft ongebruikte resources verwijderd",
+	"settings_envs_event_cleanup_failed": "Opschonen mislukt",
+	"settings_envs_event_cleanup_failed_desc": "Geplande Docker-opschoning is mislukt voor een of meer resourcetypen",
 	"settings_envs_event_build_cache_prune_success": "Build cache-prune voltooid",
 	"settings_envs_event_build_cache_prune_success_desc": "Geplande build cache-prune succesvol voltooid",
 	"settings_envs_event_build_cache_prune_failed": "Build cache-prune mislukt",
@@ -5076,7 +5076,7 @@
 	"settings_envs_export_one_environment": "Eén omgeving",
 	"settings_envs_export_as": "als {format}",
 	"settings_envs_col_features": "Functies",
-	"settings_envs_feature_image_prune": "Automatische image-pruning ingeschakeld",
+	"settings_envs_feature_cleanup": "Geplande opschoning ingeschakeld",
 	"settings_envs_testing": "Testen...",
 	"settings_envs_not_tested": "Niet getest",
 	"settings_envs_test_connection": "Verbinding testen",
@@ -5208,10 +5208,95 @@
 	"settings_envs_min_age_hours": "Uren",
 	"settings_envs_min_age_zero_hint": "0 schakelt de cooldown uit",
 	"settings_envs_min_age_set_by_env": "Ingesteld door MINIMUM_RELEASE_AGE_HOURS op de Dockhand-server.",
-	"settings_envs_prune_title": "Automatische image-pruning",
-	"settings_envs_prune_description": "Verwijder automatisch ongebruikte Docker-images volgens een planning om schijfruimte vrij te maken.",
-	"settings_envs_prune_enable": "Automatische image-pruning inschakelen",
-	"settings_envs_prune_enable_hint": "Verwijder automatisch ongebruikte images volgens een planning",
+	"settings_envs_cleanup_title": "Geplande opschoning",
+	"settings_envs_cleanup_description": "Verwijder ongebruikte Docker-resources volgens een planning om schijfruimte vrij te maken, zoals docker system prune, waarbij je elk resourcetype apart kiest.",
+	"settings_envs_cleanup_enable": "Geplande opschoning inschakelen",
+	"settings_envs_cleanup_enable_hint": "Verwijder de hieronder gekozen resourcetypen volgens een planning",
+	"settings_envs_cleanup_last_run": "Laatste uitvoering: {date}",
+	"settings_envs_cleanup_what_title": "Wat verwijderen",
+	"settings_envs_cleanup_what_description": "Voor hetzelfde resultaat als docker system prune -af --volumes: zet containers en netwerken aan, zet volumes op Alleen anonieme en images op Alle ongebruikte, en schakel hieronder build cache-pruning in voor alle ongebruikte build cache.",
+	"settings_envs_cleanup_off": "Uit",
+	"settings_envs_cleanup_containers": "Gestopte containers",
+	"settings_envs_cleanup_containers_hint": "Verwijder elke container die niet draait",
+	"settings_envs_cleanup_containers_warning": "Inclusief gestopte stack-containers en containers die wachten op een geplande start. Gegevens in hun beschrijfbare laag gaan verloren.",
+	"settings_envs_cleanup_networks": "Ongebruikte netwerken",
+	"settings_envs_cleanup_networks_hint": "Verwijder eigen netwerken waarmee geen container verbonden is",
+	"settings_envs_cleanup_volumes": "Volumes",
+	"settings_envs_cleanup_volumes_off_hint": "Volumes blijven behouden",
+	"settings_envs_cleanup_volumes_anonymous": "Alleen anonieme",
+	"settings_envs_cleanup_volumes_anonymous_hint": "Verwijder ongebruikte volumes die zonder naam zijn aangemaakt",
+	"settings_envs_cleanup_volumes_all": "Alle ongebruikte",
+	"settings_envs_cleanup_volumes_all_hint": "Verwijder elk volume dat door geen container wordt gebruikt, ook volumes met een naam",
+	"settings_envs_cleanup_volumes_all_warning": "Volumes met een naam bevatten gegevens. Het volume van een stack die verwijderd of niet uitgerold is, wordt met zijn gegevens verwijderd.",
+	"settings_envs_cleanup_images": "Images",
+	"settings_envs_cleanup_images_off_hint": "Images blijven behouden",
+	"settings_envs_cleanup_images_dangling": "Alleen dangling",
+	"settings_envs_cleanup_images_dangling_hint": "Verwijder ongetagde image-lagen (veiligste optie)",
+	"settings_envs_cleanup_images_all": "Alle ongebruikte",
+	"settings_envs_cleanup_images_all_hint": "Verwijder elke image die door geen container wordt gebruikt",
+	"settings_envs_cleanup_nothing_selected": "Er is niets geselecteerd, dus een geplande uitvoering verwijdert niets.",
+	"settings_envs_cleanup_in_use_note": "Alles wat een resterende container gebruikt, draaiend of gestopt, blijft behouden. Images met het label dockhand.prune=false en de databasevolumes van de kwetsbaarheidsscanner worden nooit verwijderd.",
+	"settings_envs_cleanup_count_containers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} container",
+				"countPlural=other": "{count} containers"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_networks": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} netwerk",
+				"countPlural=other": "{count} netwerken"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_volumes": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} volume",
+				"countPlural=other": "{count} volumes"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_images": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} image",
+				"countPlural=other": "{count} images"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_space": "{size} vrijgemaakt",
 	"settings_envs_build_cache_prune_title": "Automatische build cache-pruning",
 	"settings_envs_build_cache_prune_description": "Ruim de Docker build cache automatisch op volgens een planning om schijfruimte vrij te maken.",
 	"settings_envs_build_cache_prune_enable": "Automatische build cache-pruning inschakelen",
@@ -5219,12 +5304,7 @@
 	"settings_envs_prune_mode": "Prune-modus",
 	"settings_envs_prune_mode_dangling": "Alleen dangling images",
 	"settings_envs_prune_mode_all": "Alle ongebruikte images",
-	"settings_envs_prune_mode_dangling_hint": "Verwijdert alleen ongetagde image-lagen (veiligste optie)",
-	"settings_envs_prune_mode_all_hint": "Verwijdert alle images die door geen enkele container worden gebruikt (agressiever)",
 	"settings_envs_prune_last_pruned": "Laatst gepruned: {date}",
-	"settings_envs_prune_last_result": "{count} images verwijderd, {size} vrijgemaakt",
-	"settings_envs_prune_last_result_count": "{count} images verwijderd",
-	"settings_envs_prune_in_use_note": "Images die in gebruik zijn door draaiende of gestopte containers worden nooit verwijderd.",
 	"settings_envs_timezone": "Tijdzone",
 	"settings_envs_timezone_hint": "Gebruikt voor het plannen van auto-updates, git-syncs en image-pruning",
 	"settings_envs_report_build_failed": "Opbouwen van het rapport mislukt",

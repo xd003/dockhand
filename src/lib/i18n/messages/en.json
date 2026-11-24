@@ -4144,7 +4144,7 @@
 	"schedules_type_container_updates": "Container updates",
 	"schedules_type_git_stack_syncs": "Git stack syncs",
 	"schedules_type_env_update_checks": "Env update checks",
-	"schedules_type_image_prune": "Image prune",
+	"schedules_type_env_cleanup": "Cleanup",
 	"schedules_type_build_cache_prune": "Build cache prune",
 	"schedules_type_repo_prune": "Repo prune",
 	"schedules_type_repo_check": "Repo check",
@@ -4777,7 +4777,7 @@
 	"envmodal_toast_token_generate_failed": "Failed to generate token",
 	"envmodal_tab_general": "General",
 	"envmodal_tab_updates": "Updates",
-	"envmodal_tab_prune": "Prune",
+	"envmodal_tab_cleanup": "Cleanup",
 	"envmodal_tab_notifications": "Notifications",
 	"envmodal_tab_reports": "Reports",
 	"envmodal_remove_custom_icon": "Remove custom icon",
@@ -5049,10 +5049,10 @@
 	"settings_envs_event_group_system": "System events",
 	"settings_envs_event_image_pulled": "Image pulled",
 	"settings_envs_event_image_pulled_desc": "When a new image is pulled",
-	"settings_envs_event_image_prune_success": "Image prune completed",
-	"settings_envs_event_image_prune_success_desc": "Scheduled image prune completed successfully",
-	"settings_envs_event_image_prune_failed": "Image prune failed",
-	"settings_envs_event_image_prune_failed_desc": "Scheduled image prune failed",
+	"settings_envs_event_cleanup_success": "Cleanup completed",
+	"settings_envs_event_cleanup_success_desc": "Scheduled Docker cleanup removed unused resources",
+	"settings_envs_event_cleanup_failed": "Cleanup failed",
+	"settings_envs_event_cleanup_failed_desc": "Scheduled Docker cleanup failed for one or more resource types",
 	"settings_envs_event_build_cache_prune_success": "Build cache prune completed",
 	"settings_envs_event_build_cache_prune_success_desc": "Scheduled build cache prune completed successfully",
 	"settings_envs_event_build_cache_prune_failed": "Build cache prune failed",
@@ -5076,7 +5076,7 @@
 	"settings_envs_export_one_environment": "One environment",
 	"settings_envs_export_as": "as {format}",
 	"settings_envs_col_features": "Features",
-	"settings_envs_feature_image_prune": "Automatic image pruning enabled",
+	"settings_envs_feature_cleanup": "Scheduled cleanup enabled",
 	"settings_envs_testing": "Testing...",
 	"settings_envs_not_tested": "Not tested",
 	"settings_envs_test_connection": "Test connection",
@@ -5208,10 +5208,95 @@
 	"settings_envs_min_age_hours": "Hours",
 	"settings_envs_min_age_zero_hint": "0 disables the cooldown",
 	"settings_envs_min_age_set_by_env": "Set by MINIMUM_RELEASE_AGE_HOURS on the Dockhand server.",
-	"settings_envs_prune_title": "Automatic image pruning",
-	"settings_envs_prune_description": "Automatically remove unused Docker images on a schedule to free up disk space.",
-	"settings_envs_prune_enable": "Enable automatic image pruning",
-	"settings_envs_prune_enable_hint": "Automatically remove unused images on a schedule",
+	"settings_envs_cleanup_title": "Scheduled cleanup",
+	"settings_envs_cleanup_description": "Remove unused Docker resources on a schedule to free up disk space, like docker system prune, with each resource type chosen on its own.",
+	"settings_envs_cleanup_enable": "Enable scheduled cleanup",
+	"settings_envs_cleanup_enable_hint": "Remove the resource types chosen below on a schedule",
+	"settings_envs_cleanup_last_run": "Last run: {date}",
+	"settings_envs_cleanup_what_title": "What to remove",
+	"settings_envs_cleanup_what_description": "To match docker system prune -af --volumes, turn on containers and networks, set volumes to Anonymous only and images to All unused, and turn on build cache pruning below for all unused build cache.",
+	"settings_envs_cleanup_off": "Off",
+	"settings_envs_cleanup_containers": "Stopped containers",
+	"settings_envs_cleanup_containers_hint": "Remove every container that is not running",
+	"settings_envs_cleanup_containers_warning": "Includes stopped stack containers and containers waiting for a scheduled start. Data in their writable layer is lost.",
+	"settings_envs_cleanup_networks": "Unused networks",
+	"settings_envs_cleanup_networks_hint": "Remove custom networks no container is connected to",
+	"settings_envs_cleanup_volumes": "Volumes",
+	"settings_envs_cleanup_volumes_off_hint": "Volumes are kept",
+	"settings_envs_cleanup_volumes_anonymous": "Anonymous only",
+	"settings_envs_cleanup_volumes_anonymous_hint": "Remove unused volumes that were created without a name",
+	"settings_envs_cleanup_volumes_all": "All unused",
+	"settings_envs_cleanup_volumes_all_hint": "Remove every volume no container uses, named volumes included",
+	"settings_envs_cleanup_volumes_all_warning": "Named volumes hold data. The volume of a stack that is removed or not deployed is deleted with its data.",
+	"settings_envs_cleanup_images": "Images",
+	"settings_envs_cleanup_images_off_hint": "Images are kept",
+	"settings_envs_cleanup_images_dangling": "Dangling only",
+	"settings_envs_cleanup_images_dangling_hint": "Remove untagged image layers (safest option)",
+	"settings_envs_cleanup_images_all": "All unused",
+	"settings_envs_cleanup_images_all_hint": "Remove every image no container uses",
+	"settings_envs_cleanup_nothing_selected": "Nothing is selected, so a scheduled run removes nothing.",
+	"settings_envs_cleanup_in_use_note": "Anything a remaining container uses, running or stopped, is kept. Images labelled dockhand.prune=false and the vulnerability scanner database volumes are never removed.",
+	"settings_envs_cleanup_count_containers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} container",
+				"countPlural=other": "{count} containers"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_networks": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} network",
+				"countPlural=other": "{count} networks"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_volumes": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} volume",
+				"countPlural=other": "{count} volumes"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_images": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} image",
+				"countPlural=other": "{count} images"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_space": "{size} reclaimed",
 	"settings_envs_build_cache_prune_title": "Automatic build cache pruning",
 	"settings_envs_build_cache_prune_description": "Automatically reclaim the Docker build cache on a schedule to free up disk space.",
 	"settings_envs_build_cache_prune_enable": "Enable automatic build cache pruning",
@@ -5219,14 +5304,9 @@
 	"settings_envs_prune_mode": "Prune mode",
 	"settings_envs_prune_mode_dangling": "Dangling images only",
 	"settings_envs_prune_mode_all": "All unused images",
-	"settings_envs_prune_mode_dangling_hint": "Only removes untagged image layers (safest option)",
-	"settings_envs_prune_mode_all_hint": "Removes all images not used by any container (more aggressive)",
 	"settings_envs_prune_last_pruned": "Last pruned: {date}",
-	"settings_envs_prune_last_result": "{count} images removed, {size} reclaimed",
-	"settings_envs_prune_last_result_count": "{count} images removed",
-	"settings_envs_prune_in_use_note": "Images in use by running or stopped containers will never be removed.",
 	"settings_envs_timezone": "Timezone",
-	"settings_envs_timezone_hint": "Used for scheduling auto-updates, git syncs, and image pruning",
+	"settings_envs_timezone_hint": "Used for scheduling auto-updates, git syncs, and cleanup",
 	"settings_envs_report_build_failed": "Failed to build the report",
 	"settings_envs_report_select_channel": "Select a channel",
 	"settings_envs_report_title": "Scheduled state report",

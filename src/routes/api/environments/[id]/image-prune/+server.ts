@@ -7,15 +7,16 @@ import {
 	getEnvironment
 } from '$lib/server/db';
 import { registerSchedule, unregisterSchedule, triggerImagePrune } from '$lib/server/scheduler';
+import { DEFAULT_CLEANUP_CRON, DEFAULT_CLEANUP_TARGETS, normalizeCleanupTargets, type CleanupSettings } from '$lib/utils/env-cleanup';
 
 /**
- * Get image prune settings for an environment.
+ * Get the scheduled cleanup settings of an environment.
  *
  * @openapi
- * summary: Get the automatic image-prune schedule settings for an environment
+ * summary: Get the scheduled Docker cleanup settings for an environment (what `docker system prune` removes, per resource type)
  * path: id:integer! Environment id (from GET /api/environments)
- * resp-200: {settings:{enabled:boolean!, cronExpression:string!, pruneMode:string!}!}
- * resp-200-example: {"settings":{"enabled":false,"cronExpression":"0 3 * * 0","pruneMode":"dangling"}}
+ * resp-200: {settings:{enabled:boolean!, cronExpression:string!, containers:boolean!, networks:boolean!, images:string!, volumes:string!, lastPruned:string, lastResult:{containers:integer, networks:integer, volumes:integer, images:integer, spaceReclaimed:integer}}!}
+ * resp-200-example: {"settings":{"enabled":false,"cronExpression":"0 3 * * 0","containers":false,"networks":false,"images":"dangling","volumes":"off"}}
  * resp-403: Permission denied (RBAC 'environments:view' missing)
  * resp-404: Environment not found
  * resp-500: Unexpected error while loading the settings
@@ -36,30 +37,28 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 			return json({ error: 'Environment not found' }, { status: 404 });
 		}
 
-		const settings = await getImagePruneSettings(id);
+		const settings: CleanupSettings = (await getImagePruneSettings(id)) ?? {
+			enabled: false,
+			cronExpression: DEFAULT_CLEANUP_CRON,
+			...DEFAULT_CLEANUP_TARGETS
+		};
 
-		return json({
-			settings: settings || {
-				enabled: false,
-				cronExpression: '0 3 * * 0', // Default: 3 AM Sunday
-				pruneMode: 'dangling'
-			}
-		});
+		return json({ settings });
 	} catch (error) {
-		console.error('Failed to get image prune settings:', error);
-		return json({ error: 'Failed to get image prune settings' }, { status: 500 });
+		console.error('Failed to get cleanup settings:', error);
+		return json({ error: 'Failed to get cleanup settings' }, { status: 500 });
 	}
 };
 
 /**
- * Save image prune settings for an environment.
+ * Save the scheduled cleanup settings of an environment.
  *
  * @openapi
- * summary: Save the automatic image-prune schedule for an environment (registers/unregisters the croner job)
+ * summary: Save the scheduled Docker cleanup for an environment (registers/unregisters the croner job)
  * path: id:integer! Environment id (from GET /api/environments)
- * body: {enabled:boolean, cronExpression:string, pruneMode:string}
- * body-example: {"enabled":true,"cronExpression":"0 3 * * 0","pruneMode":"dangling"}
- * resp-200: {success:boolean!, settings:{enabled:boolean!, cronExpression:string!, pruneMode:string!}!}
+ * body: {enabled:boolean, cronExpression:string, containers:boolean, networks:boolean, images:string, volumes:string}
+ * body-example: {"enabled":true,"cronExpression":"0 3 * * 0","containers":true,"networks":true,"images":"all","volumes":"anonymous"}
+ * resp-200: {success:boolean!, settings:{enabled:boolean!, cronExpression:string!, containers:boolean!, networks:boolean!, images:string!, volumes:string!}!}
  * resp-403: Permission denied (RBAC 'environments:edit' missing)
  * resp-404: Environment not found
  * resp-500: Unexpected error while saving the settings
@@ -85,10 +84,10 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 		// Get existing settings to preserve lastPruned and lastResult
 		const existingSettings = await getImagePruneSettings(id);
 
-		const settings = {
+		const settings: CleanupSettings = {
 			enabled: data.enabled ?? false,
-			cronExpression: data.cronExpression || '0 3 * * 0',
-			pruneMode: data.pruneMode || 'dangling',
+			cronExpression: data.cronExpression || DEFAULT_CLEANUP_CRON,
+			...normalizeCleanupTargets(data),
 			lastPruned: existingSettings?.lastPruned,
 			lastResult: existingSettings?.lastResult
 		};
@@ -105,16 +104,16 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 
 		return json({ success: true, settings });
 	} catch (error) {
-		console.error('Failed to save image prune settings:', error);
-		return json({ error: 'Failed to save image prune settings' }, { status: 500 });
+		console.error('Failed to save cleanup settings:', error);
+		return json({ error: 'Failed to save cleanup settings' }, { status: 500 });
 	}
 };
 
 /**
- * Manually trigger image prune for an environment.
+ * Run the environment's cleanup now.
  *
  * @openapi
- * summary: Immediately run an image prune for an environment (outside its schedule)
+ * summary: Immediately run the scheduled Docker cleanup for an environment (outside its schedule)
  * path: id:integer! Environment id (from GET /api/environments)
  * resp-200: {success:boolean!}
  * resp-400: The prune operation itself failed (Docker error)

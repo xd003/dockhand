@@ -4492,7 +4492,6 @@
 	"schedules_type_container_updates": "Обновления контейнеров",
 	"schedules_type_git_stack_syncs": "Синхронизации Git-стеков",
 	"schedules_type_env_update_checks": "Проверки обновлений окружений",
-	"schedules_type_image_prune": "Очистка образов",
 	"schedules_type_build_cache_prune": "Очистка кэша сборки",
 	"schedules_type_repo_prune": "Очистка репозиториев бэкапов",
 	"schedules_type_repo_check": "Проверка репозиториев бэкапов",
@@ -5135,7 +5134,7 @@
 	"envmodal_toast_token_generate_failed": "Не удалось сгенерировать токен",
 	"envmodal_tab_general": "Основное",
 	"envmodal_tab_updates": "Обновления",
-	"envmodal_tab_prune": "Очистка",
+	"envmodal_tab_cleanup": "Очистка",
 	"envmodal_tab_notifications": "Уведомления",
 	"envmodal_tab_reports": "Отчеты",
 	"envmodal_remove_custom_icon": "Удалить свою иконку",
@@ -5415,10 +5414,6 @@
 	"settings_envs_event_group_system": "Системные события",
 	"settings_envs_event_image_pulled": "Образ скачан (pull)",
 	"settings_envs_event_image_pulled_desc": "При скачивании нового образа в систему",
-	"settings_envs_event_image_prune_success": "Очистка образов завершена",
-	"settings_envs_event_image_prune_success_desc": "Запланированная очистка неиспользуемых образов успешно выполнена",
-	"settings_envs_event_image_prune_failed": "Ошибка очистки образов",
-	"settings_envs_event_image_prune_failed_desc": "Не удалось выполнить запланированную очистку образов",
 	"settings_envs_event_build_cache_prune_success": "Очистка кэша сборки завершена",
 	"settings_envs_event_build_cache_prune_success_desc": "Запланированная очистка кэша сборки успешно выполнена",
 	"settings_envs_event_build_cache_prune_failed": "Ошибка очистки кэша сборки",
@@ -5442,7 +5437,6 @@
 	"settings_envs_export_one_environment": "Одно окружение",
 	"settings_envs_export_as": "в формате {format}",
 	"settings_envs_col_features": "Функции",
-	"settings_envs_feature_image_prune": "Включена автоматическая очистка образов",
 	"settings_envs_testing": "Проверка…",
 	"settings_envs_not_tested": "Не проверялось",
 	"settings_envs_test_connection": "Проверить соединение",
@@ -5584,10 +5578,6 @@
 	"settings_envs_min_age_hours": "Часы",
 	"settings_envs_min_age_zero_hint": "0 отключает удержание обновлений",
 	"settings_envs_min_age_set_by_env": "Задано переменной MINIMUM_RELEASE_AGE_HOURS на сервере Dockhand.",
-	"settings_envs_prune_title": "Автоматическая очистка образов",
-	"settings_envs_prune_description": "Автоматически удалять неиспользуемые Docker-образы по расписанию для освобождения дискового пространства.",
-	"settings_envs_prune_enable": "Включить автоматическую очистку образов",
-	"settings_envs_prune_enable_hint": "Автоматически удалять неиспользуемые образы по расписанию",
 	"settings_envs_build_cache_prune_title": "Автоматическая очистка кэша сборки",
 	"settings_envs_build_cache_prune_description": "Автоматически освобождать кэш сборки Docker по расписанию для освобождения места.",
 	"settings_envs_build_cache_prune_enable": "Включить автоматическую очистку кэша сборки",
@@ -5595,28 +5585,7 @@
 	"settings_envs_prune_mode": "Режим очистки",
 	"settings_envs_prune_mode_dangling": "Только «висящие» образы (dangling)",
 	"settings_envs_prune_mode_all": "Все неиспользуемые образы",
-	"settings_envs_prune_mode_dangling_hint": "Удаляет только промежуточные слои образов без тегов (самый безопасный вариант)",
-	"settings_envs_prune_mode_all_hint": "Удаляет вообще все образы, не привязанные ни к одному контейнеру (более агрессивная очистка)",
 	"settings_envs_prune_last_pruned": "Последняя очистка: {date}",
-	"settings_envs_prune_last_result": "Удалено образов: {count}, освобождено места: {size}",
-	"settings_envs_prune_last_result_count": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Удален {count} образ",
-				"countPlural=few": "Удалено {count} образа",
-				"countPlural=many": "Удалено {count} образов",
-				"countPlural=other": "Удалено {count} образа"
-			}
-		}
-	],
-	"settings_envs_prune_in_use_note": "Образы, используемые запущенными или остановленными контейнерами, никогда не будут удалены.",
 	"settings_envs_timezone": "Часовой пояс",
 	"settings_envs_timezone_hint": "Используется для точного планирования автообновлений, синхронизаций с Git и очистки образов",
 	"settings_envs_report_build_failed": "Не удалось сформировать отчет",

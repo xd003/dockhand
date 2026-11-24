@@ -5201,7 +5201,7 @@ export async function getDiskUsage(envId?: number | null, signal?: AbortSignal) 
 
 // Prune operations
 export async function pruneContainers(envId?: number | null) {
-	return dockerJsonRequest('/containers/prune', { method: 'POST' }, envId);
+	return dockerJsonRequest<{ ContainersDeleted: string[] | null; SpaceReclaimed: number }>('/containers/prune', { method: 'POST' }, envId);
 }
 
 function pruneAllUnusedImages(envId?: number | null): Promise<ImagePruneResult> {
@@ -5282,17 +5282,19 @@ export async function pruneImages(dangling = true, envId?: number | null): Promi
 }
 
 export async function pruneVolumes(
-	envId?: number | null
+	envId?: number | null,
+	anonymousOnly = false
 ): Promise<{ VolumesDeleted: string[]; SpaceReclaimed: number }> {
 	// Docker's own /volumes/prune only removes ANONYMOUS volumes since API v1.42
 	// (without filters={"all":["true"]}), so named dangling volumes survive — the
 	// bug in #1289. We prune explicitly instead: list volumes, pick the unused,
 	// unprotected ones, and remove each. This also lets us EXCLUDE the scanner
 	// cache volumes (dockhand-grype-db / -trivy-db) by name, which a plain
-	// all=true prune would wrongly delete.
+	// all=true prune would wrongly delete. `anonymousOnly` keeps named volumes,
+	// like `docker system prune --volumes`.
 	const { selectVolumesToPrune, PROTECTED_VOLUME_NAMES } = await import('./volume-prune-core');
 	const volumes = await listVolumes(envId);
-	const toDelete = selectVolumesToPrune(volumes, PROTECTED_VOLUME_NAMES);
+	const toDelete = selectVolumesToPrune(volumes, PROTECTED_VOLUME_NAMES, anonymousOnly);
 
 	const deleted: string[] = [];
 	for (const name of toDelete) {
@@ -5315,7 +5317,7 @@ export async function pruneVolumes(
 }
 
 export async function pruneNetworks(envId?: number | null) {
-	return dockerJsonRequest('/networks/prune', { method: 'POST' }, envId);
+	return dockerJsonRequest<{ NetworksDeleted: string[] | null }>('/networks/prune', { method: 'POST' }, envId);
 }
 
 /** Result of `POST /build/prune` (Docker's BuildPruneResponse). */

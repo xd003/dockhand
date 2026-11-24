@@ -4227,7 +4227,7 @@
 	"schedules_type_container_updates": "Aggiornamenti container",
 	"schedules_type_git_stack_syncs": "Sincronizzazioni git stack",
 	"schedules_type_env_update_checks": "Controlli aggiornamenti ambiente",
-	"schedules_type_image_prune": "Prune delle image",
+	"schedules_type_env_cleanup": "Pulizia",
 	"schedules_type_build_cache_prune": "Prune della build cache",
 	"schedules_type_repo_prune": "Prune del repository",
 	"schedules_type_repo_check": "Controllo del repository",
@@ -4865,7 +4865,7 @@
 	"envmodal_toast_token_generate_failed": "Impossibile generare il token",
 	"envmodal_tab_general": "Generale",
 	"envmodal_tab_updates": "Aggiornamenti",
-	"envmodal_tab_prune": "Prune",
+	"envmodal_tab_cleanup": "Pulizia",
 	"envmodal_tab_notifications": "Notifiche",
 	"envmodal_tab_reports": "Report",
 	"envmodal_remove_custom_icon": "Rimuovi icona personalizzata",
@@ -5141,10 +5141,10 @@
 	"settings_envs_event_group_system": "Eventi di sistema",
 	"settings_envs_event_image_pulled": "Pull dell'image eseguito",
 	"settings_envs_event_image_pulled_desc": "Quando viene eseguito il pull di una nuova image",
-	"settings_envs_event_image_prune_success": "Prune delle image completato",
-	"settings_envs_event_image_prune_success_desc": "Prune pianificato delle image completato correttamente",
-	"settings_envs_event_image_prune_failed": "Prune delle image non riuscito",
-	"settings_envs_event_image_prune_failed_desc": "Prune pianificato delle image non riuscito",
+	"settings_envs_event_cleanup_success": "Pulizia completata",
+	"settings_envs_event_cleanup_success_desc": "La pulizia Docker pianificata ha rimosso le risorse inutilizzate",
+	"settings_envs_event_cleanup_failed": "Pulizia non riuscita",
+	"settings_envs_event_cleanup_failed_desc": "La pulizia Docker pianificata non è riuscita per uno o più tipi di risorsa",
 	"settings_envs_event_build_cache_prune_success": "Prune della cache di build completato",
 	"settings_envs_event_build_cache_prune_success_desc": "Prune pianificato della cache di build completato correttamente",
 	"settings_envs_event_build_cache_prune_failed": "Prune della cache di build non riuscito",
@@ -5168,7 +5168,7 @@
 	"settings_envs_export_one_environment": "Un ambiente",
 	"settings_envs_export_as": "come {format}",
 	"settings_envs_col_features": "Funzionalità",
-	"settings_envs_feature_image_prune": "Prune automatico delle image abilitato",
+	"settings_envs_feature_cleanup": "Pulizia pianificata abilitata",
 	"settings_envs_testing": "Prova in corso...",
 	"settings_envs_not_tested": "Non provato",
 	"settings_envs_test_connection": "Prova connessione",
@@ -5305,10 +5305,95 @@
 	"settings_envs_min_age_hours": "Ore",
 	"settings_envs_min_age_zero_hint": "0 disabilita il tempo di attesa",
 	"settings_envs_min_age_set_by_env": "Impostato da MINIMUM_RELEASE_AGE_HOURS sul server Dockhand.",
-	"settings_envs_prune_title": "Prune automatico delle image",
-	"settings_envs_prune_description": "Rimuove automaticamente le image Docker inutilizzate secondo una pianificazione per liberare spazio su disco.",
-	"settings_envs_prune_enable": "Abilita il prune automatico delle image",
-	"settings_envs_prune_enable_hint": "Rimuove automaticamente le image inutilizzate secondo una pianificazione",
+	"settings_envs_cleanup_title": "Pulizia pianificata",
+	"settings_envs_cleanup_description": "Rimuove le risorse Docker inutilizzate secondo una pianificazione per liberare spazio su disco, come docker system prune, scegliendo ogni tipo di risorsa separatamente.",
+	"settings_envs_cleanup_enable": "Abilita la pulizia pianificata",
+	"settings_envs_cleanup_enable_hint": "Rimuove secondo una pianificazione i tipi di risorsa scelti qui sotto",
+	"settings_envs_cleanup_last_run": "Ultima esecuzione: {date}",
+	"settings_envs_cleanup_what_title": "Cosa rimuovere",
+	"settings_envs_cleanup_what_description": "Per ottenere lo stesso risultato di docker system prune -af --volumes, attiva container e reti, imposta i volumi su Solo anonimi e le image su Tutte le inutilizzate, e attiva qui sotto il prune della cache di build per tutta la cache di build inutilizzata.",
+	"settings_envs_cleanup_off": "Disattivato",
+	"settings_envs_cleanup_containers": "Container fermati",
+	"settings_envs_cleanup_containers_hint": "Rimuove ogni container non in esecuzione",
+	"settings_envs_cleanup_containers_warning": "Include i container fermati degli stack e i container in attesa di un avvio pianificato. I dati nel loro layer scrivibile vanno persi.",
+	"settings_envs_cleanup_networks": "Reti inutilizzate",
+	"settings_envs_cleanup_networks_hint": "Rimuove le reti personalizzate a cui non è connesso alcun container",
+	"settings_envs_cleanup_volumes": "Volumi",
+	"settings_envs_cleanup_volumes_off_hint": "I volumi vengono mantenuti",
+	"settings_envs_cleanup_volumes_anonymous": "Solo anonimi",
+	"settings_envs_cleanup_volumes_anonymous_hint": "Rimuove i volumi inutilizzati creati senza un nome",
+	"settings_envs_cleanup_volumes_all": "Tutti gli inutilizzati",
+	"settings_envs_cleanup_volumes_all_hint": "Rimuove ogni volume non usato da alcun container, compresi i volumi con nome",
+	"settings_envs_cleanup_volumes_all_warning": "I volumi con nome contengono dati. Il volume di uno stack rimosso o non distribuito viene eliminato insieme ai suoi dati.",
+	"settings_envs_cleanup_images": "Image",
+	"settings_envs_cleanup_images_off_hint": "Le image vengono mantenute",
+	"settings_envs_cleanup_images_dangling": "Solo orfane",
+	"settings_envs_cleanup_images_dangling_hint": "Rimuove i layer di image senza tag (opzione più sicura)",
+	"settings_envs_cleanup_images_all": "Tutte le inutilizzate",
+	"settings_envs_cleanup_images_all_hint": "Rimuove ogni image non usata da alcun container",
+	"settings_envs_cleanup_nothing_selected": "Nessun tipo selezionato, quindi un'esecuzione pianificata non rimuove nulla.",
+	"settings_envs_cleanup_in_use_note": "Tutto ciò che un container rimasto usa, in esecuzione o fermato, viene mantenuto. Le image con l'etichetta dockhand.prune=false e i volumi del database dello scanner di vulnerabilità non vengono mai rimossi.",
+	"settings_envs_cleanup_count_containers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} container",
+				"countPlural=other": "{count} container"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_networks": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} rete",
+				"countPlural=other": "{count} reti"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_volumes": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} volume",
+				"countPlural=other": "{count} volumi"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_images": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} image",
+				"countPlural=other": "{count} image"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_space": "{size} recuperati",
 	"settings_envs_build_cache_prune_title": "Prune automatico della cache di build",
 	"settings_envs_build_cache_prune_description": "Svuota automaticamente la cache di build Docker secondo una pianificazione per liberare spazio su disco.",
 	"settings_envs_build_cache_prune_enable": "Abilita il prune automatico della cache di build",
@@ -5316,12 +5401,7 @@
 	"settings_envs_prune_mode": "Modalità prune",
 	"settings_envs_prune_mode_dangling": "Solo image orfane",
 	"settings_envs_prune_mode_all": "Tutte le image inutilizzate",
-	"settings_envs_prune_mode_dangling_hint": "Rimuove solo i layer di image senza tag (opzione più sicura)",
-	"settings_envs_prune_mode_all_hint": "Rimuove tutte le image non usate da alcun container (più aggressivo)",
 	"settings_envs_prune_last_pruned": "Ultimo prune: {date}",
-	"settings_envs_prune_last_result": "{count} image rimosse, {size} recuperati",
-	"settings_envs_prune_last_result_count": "{count} image rimosse",
-	"settings_envs_prune_in_use_note": "Le image usate da container in esecuzione o fermati non verranno mai rimosse.",
 	"settings_envs_timezone": "Fuso orario",
 	"settings_envs_timezone_hint": "Usato per pianificare aggiornamenti automatici, sincronizzazioni git e prune delle image",
 	"settings_envs_report_build_failed": "Creazione del report non riuscita",

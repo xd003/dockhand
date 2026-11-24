@@ -4383,7 +4383,7 @@
 	"schedules_type_container_updates": "Container-Updates",
 	"schedules_type_git_stack_syncs": "Git-Stack-Synchronisierungen",
 	"schedules_type_env_update_checks": "Umgebungs-Updateprüfungen",
-	"schedules_type_image_prune": "Image-Bereinigung",
+	"schedules_type_env_cleanup": "Bereinigung",
 	"schedules_type_build_cache_prune": "Build-Cache-Bereinigung",
 	"schedules_type_repo_prune": "Repo-Bereinigung",
 	"schedules_type_repo_check": "Repo-Prüfung",
@@ -5016,7 +5016,7 @@
 	"envmodal_toast_token_generate_failed": "Token konnte nicht erzeugt werden",
 	"envmodal_tab_general": "Allgemein",
 	"envmodal_tab_updates": "Updates",
-	"envmodal_tab_prune": "Bereinigung",
+	"envmodal_tab_cleanup": "Bereinigung",
 	"envmodal_tab_notifications": "Benachrichtigungen",
 	"envmodal_tab_reports": "Berichte",
 	"envmodal_remove_custom_icon": "Eigenes Icon entfernen",
@@ -5288,10 +5288,10 @@
 	"settings_envs_event_group_system": "Systemereignisse",
 	"settings_envs_event_image_pulled": "Image gepullt",
 	"settings_envs_event_image_pulled_desc": "Wenn ein neues Image gepullt wird",
-	"settings_envs_event_image_prune_success": "Image-Bereinigung abgeschlossen",
-	"settings_envs_event_image_prune_success_desc": "Geplante Image-Bereinigung erfolgreich abgeschlossen",
-	"settings_envs_event_image_prune_failed": "Image-Bereinigung fehlgeschlagen",
-	"settings_envs_event_image_prune_failed_desc": "Geplante Image-Bereinigung fehlgeschlagen",
+	"settings_envs_event_cleanup_success": "Bereinigung abgeschlossen",
+	"settings_envs_event_cleanup_success_desc": "Geplante Docker-Bereinigung hat ungenutzte Ressourcen entfernt",
+	"settings_envs_event_cleanup_failed": "Bereinigung fehlgeschlagen",
+	"settings_envs_event_cleanup_failed_desc": "Geplante Docker-Bereinigung ist für einen oder mehrere Ressourcentypen fehlgeschlagen",
 	"settings_envs_event_build_cache_prune_success": "Build-Cache-Bereinigung abgeschlossen",
 	"settings_envs_event_build_cache_prune_success_desc": "Geplante Build-Cache-Bereinigung erfolgreich abgeschlossen",
 	"settings_envs_event_build_cache_prune_failed": "Build-Cache-Bereinigung fehlgeschlagen",
@@ -5315,7 +5315,7 @@
 	"settings_envs_export_one_environment": "Einzelne Umgebung",
 	"settings_envs_export_as": "als {format}",
 	"settings_envs_col_features": "Funktionen",
-	"settings_envs_feature_image_prune": "Automatische Image-Bereinigung aktiviert",
+	"settings_envs_feature_cleanup": "Geplante Bereinigung aktiviert",
 	"settings_envs_testing": "Wird getestet…",
 	"settings_envs_not_tested": "Nicht getestet",
 	"settings_envs_test_connection": "Verbindung testen",
@@ -5447,10 +5447,95 @@
 	"settings_envs_min_age_hours": "Stunden",
 	"settings_envs_min_age_zero_hint": "0 deaktiviert die Wartezeit",
 	"settings_envs_min_age_set_by_env": "Festgelegt durch MINIMUM_RELEASE_AGE_HOURS auf dem Dockhand-Server.",
-	"settings_envs_prune_title": "Automatische Image-Bereinigung",
-	"settings_envs_prune_description": "Entfernt ungenutzte Docker-Images automatisch nach Zeitplan, um Speicherplatz freizugeben.",
-	"settings_envs_prune_enable": "Automatische Image-Bereinigung aktivieren",
-	"settings_envs_prune_enable_hint": "Ungenutzte Images nach Zeitplan automatisch entfernen",
+	"settings_envs_cleanup_title": "Geplante Bereinigung",
+	"settings_envs_cleanup_description": "Entfernt ungenutzte Docker-Ressourcen nach Zeitplan, um Speicherplatz freizugeben, wie docker system prune, wobei jeder Ressourcentyp einzeln gewählt wird.",
+	"settings_envs_cleanup_enable": "Geplante Bereinigung aktivieren",
+	"settings_envs_cleanup_enable_hint": "Die unten gewählten Ressourcentypen nach Zeitplan entfernen",
+	"settings_envs_cleanup_last_run": "Letzte Ausführung: {date}",
+	"settings_envs_cleanup_what_title": "Was entfernt wird",
+	"settings_envs_cleanup_what_description": "Für dasselbe Ergebnis wie docker system prune -af --volumes: Container und Netzwerke einschalten, Volumes auf Nur anonyme und Images auf Alle ungenutzten setzen und unten die Build-Cache-Bereinigung für allen ungenutzten Build-Cache aktivieren.",
+	"settings_envs_cleanup_off": "Aus",
+	"settings_envs_cleanup_containers": "Gestoppte Container",
+	"settings_envs_cleanup_containers_hint": "Jeden Container entfernen, der nicht läuft",
+	"settings_envs_cleanup_containers_warning": "Betrifft auch gestoppte Stack-Container und Container, die auf einen geplanten Start warten. Daten in ihrer beschreibbaren Schicht gehen verloren.",
+	"settings_envs_cleanup_networks": "Ungenutzte Netzwerke",
+	"settings_envs_cleanup_networks_hint": "Eigene Netzwerke entfernen, mit denen kein Container verbunden ist",
+	"settings_envs_cleanup_volumes": "Volumes",
+	"settings_envs_cleanup_volumes_off_hint": "Volumes bleiben erhalten",
+	"settings_envs_cleanup_volumes_anonymous": "Nur anonyme",
+	"settings_envs_cleanup_volumes_anonymous_hint": "Ungenutzte Volumes entfernen, die ohne Namen erstellt wurden",
+	"settings_envs_cleanup_volumes_all": "Alle ungenutzten",
+	"settings_envs_cleanup_volumes_all_hint": "Jedes Volume entfernen, das kein Container verwendet, auch benannte",
+	"settings_envs_cleanup_volumes_all_warning": "Benannte Volumes enthalten Daten. Das Volume eines entfernten oder nicht bereitgestellten Stacks wird mit seinen Daten gelöscht.",
+	"settings_envs_cleanup_images": "Images",
+	"settings_envs_cleanup_images_off_hint": "Images bleiben erhalten",
+	"settings_envs_cleanup_images_dangling": "Nur verwaiste",
+	"settings_envs_cleanup_images_dangling_hint": "Nicht getaggte Image-Schichten entfernen (sicherste Option)",
+	"settings_envs_cleanup_images_all": "Alle ungenutzten",
+	"settings_envs_cleanup_images_all_hint": "Jedes Image entfernen, das kein Container verwendet",
+	"settings_envs_cleanup_nothing_selected": "Nichts ausgewählt, eine geplante Ausführung entfernt also nichts.",
+	"settings_envs_cleanup_in_use_note": "Was ein verbleibender Container verwendet, laufend oder gestoppt, bleibt erhalten. Images mit dem Label dockhand.prune=false und die Datenbank-Volumes des Schwachstellenscanners werden nie entfernt.",
+	"settings_envs_cleanup_count_containers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} Container",
+				"countPlural=other": "{count} Container"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_networks": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} Netzwerk",
+				"countPlural=other": "{count} Netzwerke"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_volumes": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} Volume",
+				"countPlural=other": "{count} Volumes"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_images": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} Image",
+				"countPlural=other": "{count} Images"
+			}
+		}
+	],
+	"settings_envs_cleanup_count_space": "{size} freigegeben",
 	"settings_envs_build_cache_prune_title": "Automatische Build-Cache-Bereinigung",
 	"settings_envs_build_cache_prune_description": "Den Docker-Build-Cache nach Zeitplan automatisch zurückgewinnen, um Speicher freizugeben.",
 	"settings_envs_build_cache_prune_enable": "Automatische Build-Cache-Bereinigung aktivieren",
@@ -5458,43 +5543,9 @@
 	"settings_envs_prune_mode": "Bereinigungsmodus",
 	"settings_envs_prune_mode_dangling": "Nur verwaiste Images",
 	"settings_envs_prune_mode_all": "Alle ungenutzten Images",
-	"settings_envs_prune_mode_dangling_hint": "Entfernt nur Image-Layer ohne Tag (sicherste Option)",
-	"settings_envs_prune_mode_all_hint": "Entfernt alle Images, die von keinem Container verwendet werden (aggressiver)",
 	"settings_envs_prune_last_pruned": "Zuletzt bereinigt: {date}",
-	"settings_envs_prune_last_result": [
-		{
-			"declarations": [
-				"input count",
-				"input size",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "{count} Image entfernt, {size} freigegeben",
-				"countPlural=other": "{count} Images entfernt, {size} freigegeben"
-			}
-		}
-	],
-	"settings_envs_prune_last_result_count": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "{count} Image entfernt",
-				"countPlural=other": "{count} Images entfernt"
-			}
-		}
-	],
-	"settings_envs_prune_in_use_note": "Images, die von laufenden oder gestoppten Containern verwendet werden, werden nie entfernt.",
 	"settings_envs_timezone": "Zeitzone",
-	"settings_envs_timezone_hint": "Wird für die Planung von Auto-Updates, Git-Synchronisierungen und Image-Bereinigungen verwendet",
+	"settings_envs_timezone_hint": "Wird für die Planung von Auto-Updates, Git-Synchronisierungen und Bereinigungen verwendet",
 	"settings_envs_report_build_failed": "Bericht konnte nicht erstellt werden",
 	"settings_envs_report_select_channel": "Kanal auswählen",
 	"settings_envs_report_title": "Geplanter Zustandsbericht",

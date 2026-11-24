@@ -105,6 +105,7 @@ import { invalidateVulnerabilitiesCache } from './vulnerabilities-cache';
 import { DEFAULT_RETENTION, stripUnstorableEscapes, type ScanRecord } from './scan-retention-core';
 import { semverConfigFromSetting } from './semver/global-config';
 import { filterStackModel, filterReposWithCentralizedMember } from '../utils/git-model-routing';
+import { normalizeCleanupSettings, type CleanupSettings } from '../utils/env-cleanup';
 
 // Re-export for backwards compatibility
 export { db, isPostgres, isSqlite };
@@ -1259,8 +1260,8 @@ export const NOTIFICATION_EVENT_TYPES = [
 	{ id: 'environment_offline', label: 'Environment offline', description: 'Environment became unreachable', group: 'system', scope: 'environment' },
 	{ id: 'environment_online', label: 'Environment online', description: 'Environment came back online', group: 'system', scope: 'environment' },
 	{ id: 'disk_space_warning', label: 'Disk space warning', description: 'Docker disk usage exceeds threshold', group: 'system', scope: 'environment' },
-	{ id: 'image_prune_success', label: 'Image prune success', description: 'Scheduled image prune completed successfully', group: 'system', scope: 'environment' },
-	{ id: 'image_prune_failed', label: 'Image prune failed', description: 'Scheduled image prune failed', group: 'system', scope: 'environment' },
+	{ id: 'image_prune_success', label: 'Cleanup success', description: 'Scheduled Docker cleanup completed successfully', group: 'system', scope: 'environment' },
+	{ id: 'image_prune_failed', label: 'Cleanup failed', description: 'Scheduled Docker cleanup failed', group: 'system', scope: 'environment' },
 	{ id: 'build_cache_prune_success', label: 'Build cache prune success', description: 'Scheduled build cache prune completed successfully', group: 'system', scope: 'environment' },
 	{ id: 'build_cache_prune_failed', label: 'Build cache prune failed', description: 'Scheduled build cache prune failed', group: 'system', scope: 'environment' },
 	{ id: 'repo_prune_success', label: 'Backup repository prune success', description: 'Scheduled repository prune completed successfully', group: 'system', scope: 'system' },
@@ -5777,32 +5778,21 @@ export async function getAllEnvReportSettings(): Promise<Array<{ envId: number; 
 }
 
 // =============================================================================
-// IMAGE PRUNE SCHEDULE SETTINGS
+// ENVIRONMENT CLEANUP SCHEDULE SETTINGS (stored under the original image-prune key)
 // =============================================================================
 
-export interface ImagePruneSettings {
-	enabled: boolean;
-	cronExpression: string;
-	pruneMode: 'dangling' | 'all';
-	lastPruned?: string;
-	lastResult?: {
-		spaceReclaimed?: number;
-		imagesRemoved: number;
-	};
-}
-
-export async function getImagePruneSettings(envId: number): Promise<ImagePruneSettings | null> {
+export async function getImagePruneSettings(envId: number): Promise<CleanupSettings | null> {
 	const key = `env_${envId}_image_prune`;
 	const result = await db.select().from(settings).where(eq(settings.key, key));
 	if (!result[0]) return null;
 	try {
-		return JSON.parse(result[0].value);
+		return normalizeCleanupSettings(JSON.parse(result[0].value));
 	} catch {
 		return null;
 	}
 }
 
-export async function setImagePruneSettings(envId: number, config: ImagePruneSettings): Promise<void> {
+export async function setImagePruneSettings(envId: number, config: CleanupSettings): Promise<void> {
 	const key = `env_${envId}_image_prune`;
 	const value = JSON.stringify(config);
 	const existing = await db.select().from(settings).where(eq(settings.key, key));
@@ -5820,15 +5810,15 @@ export async function deleteImagePruneSettings(envId: number): Promise<void> {
 	await db.delete(settings).where(eq(settings.key, key));
 }
 
-export async function getAllImagePruneSettings(): Promise<Array<{ envId: number; settings: ImagePruneSettings }>> {
+export async function getAllImagePruneSettings(): Promise<Array<{ envId: number; settings: CleanupSettings }>> {
 	const rows = await db.select().from(settings).where(sql`${settings.key} LIKE 'env_%_image_prune'`);
-	const results: Array<{ envId: number; settings: ImagePruneSettings }> = [];
+	const results: Array<{ envId: number; settings: CleanupSettings }> = [];
 	for (const row of rows) {
 		try {
 			const match = row.key.match(/^env_(\d+)_image_prune$/);
 			if (!match) continue;
 			const envId = parseInt(match[1]);
-			const config = JSON.parse(row.value) as ImagePruneSettings;
+			const config = normalizeCleanupSettings(JSON.parse(row.value));
 			// Return all settings, not just enabled ones (UI needs to show disabled schedules too)
 			results.push({ envId, settings: config });
 		} catch {

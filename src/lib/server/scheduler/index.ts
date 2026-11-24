@@ -593,7 +593,7 @@ export async function registerSchedule(
 			const env = await getEnvironment(scheduleId);
 			if (!env) return false;
 			cronExpression = config.cronExpression;
-			entityName = `Prune: ${env.name}`;
+			entityName = `Cleanup: ${env.name}`;
 			enabled = config.enabled;
 		} else if (type === 'build_cache_prune') {
 			const config = await getBuildCachePruneSettings(scheduleId);
@@ -1157,13 +1157,13 @@ export async function triggerEnvUpdateCheck(environmentId: number): Promise<{ su
 }
 
 /**
- * Manually trigger an image prune for an environment.
+ * Manually trigger the cleanup of an environment.
  */
 export async function triggerImagePrune(environmentId: number): Promise<{ success: boolean; executionId?: number; error?: string }> {
 	try {
 		const config = await getImagePruneSettings(environmentId);
 		if (!config) {
-			return { success: false, error: 'Image prune settings not found for this environment' };
+			return { success: false, error: 'Cleanup settings not found for this environment' };
 		}
 
 		const env = await getEnvironment(environmentId);

@@ -107,8 +107,8 @@
 			icon: HardDrive,
 			events: [
 				{ id: 'image_pulled', label: m.settings_envs_event_image_pulled, description: m.settings_envs_event_image_pulled_desc },
-				{ id: 'image_prune_success', label: m.settings_envs_event_image_prune_success, description: m.settings_envs_event_image_prune_success_desc },
-				{ id: 'image_prune_failed', label: m.settings_envs_event_image_prune_failed, description: m.settings_envs_event_image_prune_failed_desc },
+				{ id: 'image_prune_success', label: m.settings_envs_event_cleanup_success, description: m.settings_envs_event_cleanup_success_desc },
+				{ id: 'image_prune_failed', label: m.settings_envs_event_cleanup_failed, description: m.settings_envs_event_cleanup_failed_desc },
 				{ id: 'build_cache_prune_success', label: m.settings_envs_event_build_cache_prune_success, description: m.settings_envs_event_build_cache_prune_success_desc },
 				{ id: 'build_cache_prune_failed', label: m.settings_envs_event_build_cache_prune_failed, description: m.settings_envs_event_build_cache_prune_failed_desc },
 				{ id: 'environment_offline', label: m.settings_envs_event_environment_offline, description: m.settings_envs_event_environment_offline_desc },

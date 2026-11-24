@@ -4789,7 +4789,6 @@
 	"schedules_type_container_updates": "Актуализации на контейнери",
 	"schedules_type_git_stack_syncs": "Синхронизации на Git стекове",
 	"schedules_type_env_update_checks": "Проверки за актуализации на среди",
-	"schedules_type_image_prune": "Почистване на образи",
 	"schedules_type_build_cache_prune": "Изчистване на кеша за компилация",
 	"schedules_type_repo_prune": "Почистване на хранилища",
 	"schedules_type_repo_check": "Проверка на хранилища",
@@ -5632,7 +5631,7 @@
 	"envmodal_toast_token_generate_failed": "Неуспешно генериране на токен",
 	"envmodal_tab_general": "Общи",
 	"envmodal_tab_updates": "Актуализации",
-	"envmodal_tab_prune": "Изчистване",
+	"envmodal_tab_cleanup": "Изчистване",
 	"envmodal_tab_notifications": "Известия",
 	"envmodal_tab_reports": "Отчети",
 	"envmodal_remove_custom_icon": "Премахни персонализираната икона",
@@ -5918,10 +5917,6 @@
 	"settings_envs_event_group_system": "Системни събития",
 	"settings_envs_event_image_pulled": "Образът е изтеглен",
 	"settings_envs_event_image_pulled_desc": "Когато бъде изтеглен нов образ",
-	"settings_envs_event_image_prune_success": "Почистването на образи приключи",
-	"settings_envs_event_image_prune_success_desc": "Планираното почистване на образи приключи успешно",
-	"settings_envs_event_image_prune_failed": "Неуспешно почистване на образи",
-	"settings_envs_event_image_prune_failed_desc": "Планираното почистване на образи е неуспешно",
 	"settings_envs_event_build_cache_prune_success": "Изчистването на кеша за компилация завърши",
 	"settings_envs_event_build_cache_prune_success_desc": "Планираното изчистване на кеша за компилация завърши успешно",
 	"settings_envs_event_build_cache_prune_failed": "Изчистването на кеша за компилация е неуспешно",
@@ -5945,7 +5940,6 @@
 	"settings_envs_export_one_environment": "Една среда",
 	"settings_envs_export_as": "като {format}",
 	"settings_envs_col_features": "Функции",
-	"settings_envs_feature_image_prune": "Автоматичното почистване на образи е включено",
 	"settings_envs_testing": "Проверка...",
 	"settings_envs_not_tested": "Непроверена",
 	"settings_envs_test_connection": "Провери връзката",
@@ -6105,10 +6099,6 @@
 	"settings_envs_min_age_hours": "Часове",
 	"settings_envs_min_age_zero_hint": "0 изключва периода на задържане",
 	"settings_envs_min_age_set_by_env": "Зададено от MINIMUM_RELEASE_AGE_HOURS на сървъра на Dockhand.",
-	"settings_envs_prune_title": "Автоматично почистване на образи",
-	"settings_envs_prune_description": "Автоматично премахва неизползваните Docker образи по график, за да освободи дисково пространство.",
-	"settings_envs_prune_enable": "Включи автоматичното почистване на образи",
-	"settings_envs_prune_enable_hint": "Автоматично премахва неизползваните образи по график",
 	"settings_envs_build_cache_prune_title": "Автоматично изчистване на кеша за компилация",
 	"settings_envs_build_cache_prune_description": "Автоматично възстановяване на кеша за компилация на Docker по график за освобождаване на място.",
 	"settings_envs_build_cache_prune_enable": "Активиране на автоматично изчистване на кеша за компилация",
@@ -6116,41 +6106,7 @@
 	"settings_envs_prune_mode": "Режим на почистване",
 	"settings_envs_prune_mode_dangling": "Само висящи образи",
 	"settings_envs_prune_mode_all": "Всички неизползвани образи",
-	"settings_envs_prune_mode_dangling_hint": "Премахва само слоевете на образи без таг (най-безопасната опция)",
-	"settings_envs_prune_mode_all_hint": "Премахва всички образи, които не се използват от нито един контейнер (по-агресивно)",
 	"settings_envs_prune_last_pruned": "Последно почистване: {date}",
-	"settings_envs_prune_last_result": [
-		{
-			"declarations": [
-				"input count",
-				"input size",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Премахнат е {count} образ, освободени са {size}",
-				"countPlural=other": "Премахнати са {count} образа, освободени са {size}"
-			}
-		}
-	],
-	"settings_envs_prune_last_result_count": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Премахнат е {count} образ",
-				"countPlural=other": "Премахнати са {count} образа"
-			}
-		}
-	],
-	"settings_envs_prune_in_use_note": "Образите, използвани от работещи или спрени контейнери, никога няма да бъдат премахнати.",
 	"settings_envs_timezone": "Часова зона",
 	"settings_envs_timezone_hint": "Използва се за планиране на автоматичните актуализации, Git синхронизациите и почистването на образи",
 	"settings_envs_report_build_failed": "Неуспешно изграждане на отчета",

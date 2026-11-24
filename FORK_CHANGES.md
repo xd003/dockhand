@@ -13,6 +13,7 @@ What this fork adds on top of [upstream Dockhand](https://github.com/Finsys/dock
 | [Hawser agents](#hawser-agents) | Stack files live on the agent host, live deploy output, safe removal |
 | [Secret providers](#secret-providers) | Per-stack Infisical project/environment, Infisical/Doppler work without a selector, clearer 1Password errors |
 | [Metrics and activity](#metrics-and-activity) | Per-environment switch for container stats, collection toggles that actually stop collection |
+| [Scheduled cleanup](#scheduled-cleanup) | Per-environment Cleanup tab covering what `docker system prune -af --volumes` removes, each type chosen on its own |
 | [Sign-in and environments](#sign-in-and-environments) | OIDC from environment variables, no duplicate environments |
 | [Phones and tablets](#phones-and-tablets) | Responsive layouts for every page and dialog |
 | [Fixes](#fixes) | Rows don't jump while hovered, deploy history survives an unwritable log dir, DB migrations apply exactly once, sidebar sized to its labels |
@@ -83,6 +84,20 @@ Untracked stacks (running in Docker, unknown to Dockhand) can be taken over with
 - **Turn off container stats per environment.** **Collect container metrics** in an environment's Activity tab stops all per-container CPU/memory/network/disk polling and hides those columns and tiles. Useful if another tool (e.g. Beszel) already collects them.
 - **Collection toggles now work.** Turning off **Collect metrics** or **Collect activity** actually stops the collection (upstream only hid the charts or kept recording events).
 - **Lock the toggles with environment variables.** See [Environment variables](#environment-variables). Stored settings are left untouched.
+
+## Scheduled cleanup
+
+- **Cleanup tab per environment.** Edit an environment → **Cleanup** replaces upstream's Prune tab and its image-only automatic pruning. One schedule removes any mix of:
+
+  | Type | Choices |
+  | --- | --- |
+  | Stopped containers | on / off |
+  | Unused networks | on / off |
+  | Volumes | off, anonymous only (`docker system prune --volumes`), all unused including named ones |
+  | Images | off, dangling only, all unused |
+
+  To match `docker system prune -af --volumes`, turn on containers and networks, set volumes to anonymous only and images to all unused, and turn on upstream's build cache pruning (shown in the same tab, on its own schedule) with all unused. The prunes run in Docker's order (containers first). If one type fails, the others still run, and the run is marked as a warning. Images labelled `dockhand.prune=false` and the scanner database volumes are always kept.
+- **Existing schedules keep working.** An image-pruning schedule set up earlier carries on with the same image mode and nothing else enabled.
 
 ## Sign-in and environments
 

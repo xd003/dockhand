@@ -27,6 +27,7 @@ import { getGlobalScannerDefaults, getScannerSettingsWithDefaults } from '$lib/s
 import { filterReposWithCentralizedMember } from '$lib/utils/git-model-routing';
 import { BACKUPS_ENABLED } from '$lib/server/features';
 import { containerActionScheduleRows } from '$lib/server/scheduled-actions-list';
+import { describeCleanupTargets } from '$lib/server/env-cleanup-core';
 
 export interface ScheduleInfo {
 	id: number;
@@ -46,7 +47,6 @@ export interface ScheduleInfo {
 	envHasScanning?: boolean;
 	vulnerabilityCriteria?: VulnerabilityCriteria | null;
 	autoUpdate?: boolean;
-	pruneMode?: string;
 	// Scheduled start/stop: whether the container's labels set it
 	source?: 'ui' | 'label';
 }
@@ -212,14 +212,12 @@ export async function buildSchedulesList(): Promise<ScheduleInfo[]> {
 			const isEnabled = settings.enabled ?? false;
 			const nextRun = isEnabled && settings.cronExpression ? getNextRun(settings.cronExpression, timezone) : null;
 
-			const description = settings.pruneMode === 'all'
-				? 'Prune all unused images'
-				: 'Prune dangling images only';
+			const description = describeCleanupTargets(settings);
 
 			return {
 				id: envId,
 				type: 'image_prune' as const,
-				name: `Prune images: ${env?.name || 'Unknown'}`,
+				name: `Cleanup: ${env?.name || 'Unknown'}`,
 				entityName: env?.name || 'Unknown',
 				description,
 				environmentId: envId,
@@ -230,8 +228,7 @@ export async function buildSchedulesList(): Promise<ScheduleInfo[]> {
 				nextRun: nextRun?.toISOString() ?? null,
 				lastExecution: lastExecution ?? null,
 				recentExecutions,
-				isSystem: false,
-				pruneMode: settings.pruneMode
+				isSystem: false
 			};
 		})
 	);

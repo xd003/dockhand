@@ -67,7 +67,8 @@
 		ImageUp,
 		Archive,
 		Upload,
-		ArrowRight
+		ArrowRight,
+		Eraser
 	} from 'lucide-svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as Alert from '$lib/components/ui/alert';
@@ -94,9 +95,10 @@
 	import { labelColorOverrides } from '$lib/stores/label-colors';
 	import EventTypesEditor, { ENVIRONMENT_EVENT_IDS, shownEventCount } from './EventTypesEditor.svelte';
 	import UpdatesTab from './tabs/UpdatesTab.svelte';
-	import PruneTab from './tabs/PruneTab.svelte';
 	import ActivityTab from './tabs/ActivityTab.svelte';
 	import ReportsTab from './tabs/ReportsTab.svelte';
+	import CleanupTab from './tabs/CleanupTab.svelte';
+	import { DEFAULT_CLEANUP_CRON, DEFAULT_CLEANUP_TARGETS, type CleanupSettings } from '$lib/utils/env-cleanup';
 	import { m } from '$lib/paraglide/messages.js';
 	import { splitAtName } from '$lib/i18n/split';
 
@@ -512,13 +514,10 @@
 	let updateCheckVulnerabilityCriteria = $state<VulnerabilityCriteria>('never');
 	let updateCheckLoading = $state(false);
 
-	// Image prune settings state
-	let imagePruneEnabled = $state(false);
-	let imagePruneCron = $state('0 3 * * 0'); // Default: 3 AM Sunday
-	let imagePruneMode = $state<'dangling' | 'all'>('dangling');
-	let imagePruneLastPruned = $state<string | undefined>(undefined);
-	let imagePruneLastResult = $state<{ spaceReclaimed?: number; imagesRemoved: number } | undefined>(undefined);
-	let imagePruneLoading = $state(false);
+	// Scheduled cleanup (what `docker system prune` removes) settings state
+	const defaultCleanup = (): CleanupSettings => ({ enabled: false, cronExpression: DEFAULT_CLEANUP_CRON, ...DEFAULT_CLEANUP_TARGETS });
+	let cleanup = $state<CleanupSettings>(defaultCleanup());
+	let cleanupLoading = $state(false);
 	let buildCachePruneEnabled = $state(false);
 	let buildCachePruneCron = $state('0 3 * * 0'); // Default: 3 AM Sunday
 	let buildCachePruneMode = $state<'dangling' | 'all'>('dangling');
@@ -601,7 +600,7 @@
 			loadEnvNotifications(environment.id);
 			loadUpdateCheckSettings(environment.id);
 			if (isAdmin) loadReportSettings(environment.id);
-			loadImagePruneSettings(environment.id);
+			loadCleanupSettings(environment.id);
 			loadBuildCachePruneSettings(environment.id);
 			loadTimezone(environment.id);
 			loadDiskWarningSettings(environment.id);
@@ -659,12 +658,7 @@
 			minimumReleaseAgeHours = 0;
 			minimumReleaseAgeOverridden = false;
 			minimumReleaseAgeOverride = false;
-			// Reset image prune settings
-			imagePruneEnabled = false;
-			imagePruneCron = '0 3 * * 0';
-			imagePruneMode = 'dangling';
-			imagePruneLastPruned = undefined;
-			imagePruneLastResult = undefined;
+			cleanup = defaultCleanup();
 			buildCachePruneEnabled = false;
 			buildCachePruneCron = '0 3 * * 0';
 			buildCachePruneMode = 'dangling';
@@ -927,9 +921,9 @@
 						);
 					}
 				}
-				// Save image prune settings if enabled
-				if (imagePruneEnabled && newEnv?.id) {
-					await saveImagePruneSettings(newEnv.id);
+				// Save cleanup settings if enabled
+				if (cleanup.enabled && newEnv?.id) {
+					await saveCleanupSettings(newEnv.id);
 				}
 				// Save build cache prune settings if enabled
 				if (buildCachePruneEnabled && newEnv?.id) {
@@ -1079,7 +1073,7 @@
 				await saveScannerSettings(environment.id);
 				await saveUpdateCheckSettings(environment.id);
 				const reportSaved = isAdmin ? await saveReportSettings(environment.id) : true;
-				await saveImagePruneSettings(environment.id);
+				await saveCleanupSettings(environment.id);
 				await saveBuildCachePruneSettings(environment.id);
 				await saveTimezone(environment.id);
 				await saveDiskWarningSettings(environment.id);
@@ -1407,48 +1401,32 @@
 		}
 	}
 
-	// === Image Prune Settings Functions ===
-	async function loadImagePruneSettings(envId: number) {
-		imagePruneLoading = true;
+	// === Cleanup Settings Functions ===
+	async function loadCleanupSettings(envId: number) {
+		cleanupLoading = true;
 		try {
 			const response = await fetch(`/api/environments/${envId}/image-prune`);
 			if (response.ok) {
 				const data = await response.json();
-				if (data.settings) {
-					imagePruneEnabled = data.settings.enabled ?? false;
-					imagePruneCron = data.settings.cronExpression || '0 3 * * 0';
-					imagePruneMode = data.settings.pruneMode || 'dangling';
-					imagePruneLastPruned = data.settings.lastPruned;
-					imagePruneLastResult = data.settings.lastResult;
-				} else {
-					// No settings found - use defaults
-					imagePruneEnabled = false;
-					imagePruneCron = '0 3 * * 0';
-					imagePruneMode = 'dangling';
-					imagePruneLastPruned = undefined;
-					imagePruneLastResult = undefined;
-				}
+				cleanup = data.settings ?? defaultCleanup();
 			}
 		} catch (error) {
-			console.error('Failed to load image prune settings:', error);
+			console.error('Failed to load cleanup settings:', error);
 		} finally {
-			imagePruneLoading = false;
+			cleanupLoading = false;
 		}
 	}
 
-	async function saveImagePruneSettings(envId: number) {
+	async function saveCleanupSettings(envId: number) {
+		const { lastPruned: _lastPruned, lastResult: _lastResult, ...body } = cleanup;
 		try {
 			await fetch(`/api/environments/${envId}/image-prune`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					enabled: imagePruneEnabled,
-					cronExpression: imagePruneCron,
-					pruneMode: imagePruneMode
-				})
+				body: JSON.stringify(body)
 			});
 		} catch (error) {
-			console.error('Failed to save image prune settings:', error);
+			console.error('Failed to save cleanup settings:', error);
 		}
 	}
 
@@ -1877,9 +1855,9 @@
 					<CircleFadingArrowUp class="w-3.5 h-3.5" />
 					{m.envmodal_tab_updates()}
 				</Tabs.Trigger>
-				<Tabs.Trigger value="prune" class="h-11 min-w-0 flex items-center justify-center gap-1.5 sm:h-8">
-					<Trash2 class="w-3.5 h-3.5" />
-					{m.envmodal_tab_prune()}
+				<Tabs.Trigger value="cleanup" class="h-11 min-w-0 flex items-center justify-center gap-1.5 sm:h-8">
+					<Eraser class="w-3.5 h-3.5" />
+					{m.envmodal_tab_cleanup()}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="activity" class="h-11 min-w-0 flex items-center justify-center gap-1.5 sm:h-8">
 					<Activity class="w-3.5 h-3.5" />
@@ -2845,15 +2823,18 @@
 					/>
 				</Tabs.Content>
 
-				<!-- Prune Tab -->
-				<Tabs.Content value="prune" class="space-y-4 mt-0 h-full">
-					<PruneTab
-						imagePruneLoading={imagePruneLoading}
-						bind:imagePruneEnabled={imagePruneEnabled}
-						bind:imagePruneCron={imagePruneCron}
-						bind:imagePruneMode={imagePruneMode}
-						imagePruneLastPruned={imagePruneLastPruned}
-						imagePruneLastResult={imagePruneLastResult}
+				<!-- Cleanup Tab -->
+				<Tabs.Content value="cleanup" class="space-y-4 mt-0 h-full">
+					<CleanupTab
+						loading={cleanupLoading}
+						bind:enabled={cleanup.enabled}
+						bind:cron={cleanup.cronExpression}
+						bind:containers={cleanup.containers}
+						bind:networks={cleanup.networks}
+						bind:images={cleanup.images}
+						bind:volumes={cleanup.volumes}
+						lastPruned={cleanup.lastPruned}
+						lastResult={cleanup.lastResult}
 						buildCachePruneLoading={buildCachePruneLoading}
 						bind:buildCachePruneEnabled={buildCachePruneEnabled}
 						bind:buildCachePruneCron={buildCachePruneCron}

@@ -116,6 +116,7 @@ Untracked stacks (running in Docker, unknown to Dockhand) can be taken over with
 - **Database migrations apply exactly once.** Databases upgraded in a certain order missed some of the fork's migrations (e.g. "no such column: collect_container_metrics"), and re-dated migrations could run twice ("duplicate column"). Applied migrations are now tracked by content, so each one runs exactly once, whatever order it arrives in.
 - **Sidebar fits its labels.** The desktop sidebar is as wide as its longest menu label (at least 9rem) instead of a fixed 12rem, so English isn't padded out and longer translations (French, Polish) still aren't truncated.
 - **Stack Config shows load errors.** With Stack Workspace enabled, a stack whose Compose file can't be read (e.g. its deploy directory was deleted) shows "Failed to load compose file" with the reason, instead of an empty editor.
+- **Git Stack Config shows the repository.** A Git stack's Stack Config shows the Compose file from its Git checkout, so a change pushed from the workspace still shows after reopening the stack instead of reverting to the last deployed copy until the next deploy.
 
 ## Environment variables
 

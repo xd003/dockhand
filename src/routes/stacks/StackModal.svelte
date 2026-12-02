@@ -467,6 +467,16 @@
 		}
 	}
 
+	// Read compose files through the workspace, i.e. the Git checkout for tracked files.
+	// Paths outside the workspace or unreadable there are left out.
+	async function readWorkspaceComposeContents(paths: string[]): Promise<Record<string, string>> {
+		const entries = await Promise.all(paths.map(async (path) => {
+			const relative = workspacePathFor(path);
+			return [path, relative ? await readWorkspaceText(relative) : null] as const;
+		}));
+		return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null));
+	}
+
 	async function syncStackConfigFromWorkspace(changedPaths: string[]) {
 		if (mode !== 'edit' || !stackName || !localStackDir) return;
 		const touches = (target: string | null) => !!target && changedPaths.some((path) => target === path || target.startsWith(`${path}/`));
@@ -476,9 +486,8 @@
 
 		const composeTargets = workingComposePaths.filter((path) => touches(workspacePathFor(path)));
 		if (composeTargets.length) {
-			const updates = await Promise.all(composeTargets.map(async (path) => [path, await readWorkspaceText(workspacePathFor(path)!)] as const));
-			const nextContents = { ...composeContents, ...(activeComposePath ? { [activeComposePath]: composeContent } : {}) };
-			for (const [path, content] of updates) if (content !== null) nextContents[path] = content;
+			const updates = await readWorkspaceComposeContents(composeTargets);
+			const nextContents = { ...composeContents, ...(activeComposePath ? { [activeComposePath]: composeContent } : {}), ...updates };
 			composeContents = nextContents;
 			if (activeComposePath && nextContents[activeComposePath] !== undefined) composeContent = nextContents[activeComposePath];
 			changed = true;
@@ -2022,10 +2031,19 @@
 					return { ...base, ...overlay };
 				})()
 				: Promise.resolve({} as Record<string, string>);
-			const [{ loadedVars, loadedRawContent }, fileVars] = await Promise.all([
+			// A Git stack's compose dir is a copy of the checkout taken at deploy, so it lags a
+			// workspace push (or a sync that did not redeploy). Show the checkout, which is
+			// what the workspace edits and the next deploy uses, like the env defaults above.
+			const checkoutCompose = stackSource?.sourceType === 'git'
+				? readWorkspaceComposeContents(workingComposePaths)
+				: Promise.resolve({} as Record<string, string>);
+			const [{ loadedVars, loadedRawContent }, fileVars, checkoutContents] = await Promise.all([
 				fetchEnvState(envId),
-				repoVars
+				repoVars,
+				checkoutCompose
 			]);
+			composeContents = { ...composeContents, ...checkoutContents };
+			if (activeComposePath && checkoutContents[activeComposePath] !== undefined) composeContent = checkoutContents[activeComposePath];
 
 			loading = false;
 			if (isGitView) {

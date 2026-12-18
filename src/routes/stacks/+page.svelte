@@ -1824,7 +1824,7 @@
 	async function startStackService(stackName: string, serviceName: string, stackEnv: number | null = multi ? null : envId) {
 		operationError = null;
 		serviceActionLoading = `${stackName}/${serviceName}`;
-		startComposeOutput(`Starting ${serviceName} (${stackName})`, stackName, 'start');
+		startComposeOutput(`Starting ${serviceName} (${stackName})`, stackName, 'start', stackEnv);
 		try {
 			const response = await fetch(
 				appendEnvParam(`/api/stacks/${encodeURIComponent(stackName)}/services/${encodeURIComponent(serviceName)}/start`, stackEnv),
@@ -2780,24 +2780,28 @@
 	{:else}
 		<!-- Containers + not-yet-created services of a stack; shared by the desktop
 		     expanded row and the mobile expanded card so both show the same services. -->
-		{#snippet stackServiceCards(stack: ComposeStackInfo)}
+		{#snippet stackServiceCards(stack: Row)}
+			{@const stackEnv = envOf(stack)}
+			{@const stackMetricsEnabled = multi ? isContainerMetricsEnabled($environments.find(e => e.id === stackEnv)) : containerMetricsEnabled}
 			{@const pendingServices = servicesWithoutContainer(stack)}
-			{@const servicesEntry = stackServices[stackServicesKey(stack.name)]}
+			{@const servicesEntry = stackServices[stackServicesKey(stack.name, stackEnv)]}
 			{#if stack.containerDetails?.length > 0 || pendingServices.length > 0}
 				<div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
 							{#each stack.containerDetails as container (container.id)}
-								{@const isLoading = containerActionLoading === container.id}
+								{@const ck = cardKey(stackEnv, container.id)}
+								{@const isLoading = containerActionLoading === ck}
+								{@const iconKey = multi ? rowKeyOf(true, stackEnv, container.name) : container.name}
 								<div class="stack-container-card min-w-0 p-3 rounded-lg bg-background border text-xs">
 									<div class="flex items-center gap-2 mb-2">
-										{#if $appSettings.useSelfhstIcons || iconOverrides[container.name]}
+										{#if $appSettings.useSelfhstIcons || iconOverrides[iconKey]}
 											<!-- override + its custom-icon key use the real container.name; name=
 											     stays the service for better auto-match when there is no override. -->
 											<ContainerIcon
 												image={container.image}
 												name={container.service || container.name}
-												override={iconOverrides[container.name]}
+												override={iconOverrides[iconKey]}
 												overrideKey={container.name}
-												{envId}
+												envId={stackEnv}
 												class="w-4 h-4"
 												fallbackClass={container.state === 'running' ? 'text-emerald-500' : 'text-muted-foreground'}
 												showFallbackWhenOff
@@ -2817,7 +2821,7 @@
 														itemName={container.name}
 														position="left"
 														title={m.containers_list_update_click_title()}
-														onConfirm={() => updateSingleContainer(container.id, container.name)}
+														onConfirm={() => updateSingleContainer(container.id, container.name, stackEnv)}
 													>
 														{#snippet children({ open })}
 															<CircleArrowUp class="w-3.5 h-3.5 shrink-0 text-amber-500 cursor-pointer" />
@@ -2932,7 +2936,7 @@
 										</div>
 									</div>
 									<!-- CPU/Memory/Net/Disk mini sparkline graphs -->
-									{#if containerMetricsEnabled && container.state === 'running'}
+									{#if stackMetricsEnabled && container.state === 'running'}
 										{@const stats = containerStats.get(container.id)}
 										{@const history = containerStatsHistory.get(container.id)}
 										{#key statsUpdateCount}
@@ -3072,7 +3076,7 @@
 											{#each mappedPorts as port}
 												{@const portParsed = parseCustomUrl(container.labels?.[`dockhand.port.${port.publicPort}.url`])}
 												{@const portUrl = portParsed?.url || null}
-												{@const url = portUrl || getPortUrl(port.publicPort)}
+												{@const url = portUrl || getPortUrl(port.publicPort, stackEnv)}
 												{#if url}
 													<a
 														href={url}
@@ -3122,15 +3126,15 @@
 											<button
 												type="button"
 												title={m.stacks_list_open_logs_inline()}
-												onclick={(e) => { e.stopPropagation(); showContainerLogs(container); }}
-												class="stack-inline-logs p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer {currentLogsContainerId === container.id ? 'bg-muted text-blue-500' : ''}"
+												onclick={(e) => { e.stopPropagation(); showContainerLogs(container, stackEnv); }}
+												class="stack-inline-logs p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer {currentLogsContainerId === ck ? 'bg-muted text-blue-500' : ''}"
 											>
-												<ScrollText class="w-3.5 h-3.5 {currentLogsContainerId === container.id ? 'text-blue-500' : 'text-muted-foreground hover:text-foreground'}" />
+												<ScrollText class="w-3.5 h-3.5 {currentLogsContainerId === ck ? 'text-blue-500' : 'text-muted-foreground hover:text-foreground'}" />
 											</button>
 											<button
 												type="button"
 												title={m.stacks_list_open_logs_full_view()}
-												onclick={(e) => { e.stopPropagation(); goto(appendEnvParam(`/logs?container=${container.id}`, envId)); }}
+												onclick={(e) => { e.stopPropagation(); openOnEnv(`/logs?container=${container.id}`, stackEnv); }}
 												class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 											>
 												<FileOutput class="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
@@ -3139,7 +3143,7 @@
 												<button
 													type="button"
 													title={m.stacks_list_open_terminal()}
-													onclick={(e) => { e.stopPropagation(); goto(appendEnvParam(`/terminal?container=${container.id}`, envId)); }}
+													onclick={(e) => { e.stopPropagation(); openOnEnv(`/terminal?container=${container.id}`, stackEnv); }}
 													class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 												>
 													<Terminal class="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
@@ -3149,7 +3153,7 @@
 												<button
 													type="button"
 													title={m.containers_list_browse_files()}
-													onclick={(e) => { e.stopPropagation(); browseFiles(container.id, container.name); }}
+													onclick={(e) => { e.stopPropagation(); browseFiles(container.id, container.name, stackEnv); }}
 													class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 												>
 													<FolderOpen class="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
@@ -3158,7 +3162,7 @@
 											<button
 												type="button"
 												title={m.stacks_list_inspect_container()}
-												onclick={(e) => { e.stopPropagation(); inspectContainer(container.id, container.name); }}
+												onclick={(e) => { e.stopPropagation(); inspectContainer(container.id, container.name, stackEnv); }}
 												class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 											>
 												<Eye class="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
@@ -3175,7 +3179,7 @@
 											{/if}
 										</div>
 										<div class="relative flex gap-1">
-											{#if operationError?.id === container.id && operationError?.message}
+											{#if operationError?.id === ck && operationError?.message}
 												<div class="absolute bottom-full right-0 mb-1 z-50 bg-destructive text-destructive-foreground rounded-md shadow-lg p-2 text-xs flex items-start gap-2 max-w-lg w-max">
 													<AlertTriangle class="w-3 h-3 flex-shrink-0 mt-0.5" />
 													<span class="break-words">{operationError.message}</span>
@@ -3192,7 +3196,7 @@
 														<button
 															type="button"
 															title={m.containers_list_unpause()}
-															onclick={(e) => unpauseContainer(container.id, e)}
+															onclick={(e) => unpauseContainer(container.id, e, stackEnv)}
 															class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 														>
 															<Play class="w-3.5 h-3.5 text-muted-foreground hover:text-emerald-500" />
@@ -3203,7 +3207,7 @@
 														<button
 															type="button"
 															title={m.containers_list_start()}
-															onclick={(e) => startContainer(container.id, e)}
+															onclick={(e) => startContainer(container.id, e, stackEnv)}
 															class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer"
 														>
 															<Play class="w-3.5 h-3.5 text-muted-foreground hover:text-emerald-500" />
@@ -3214,13 +3218,13 @@
 													{#if $canAccess('containers', 'restart')}
 														<ConfirmPopover
 															localized
-															open={confirmRestartContainerId === container.id}
+															open={confirmRestartContainerId === ck}
 															action={m.confirm_action_restart()}
 															itemType={m.containers_item_container()}
 															itemName={container.service}
 															title={m.containers_list_restart()}
-															onConfirm={() => restartContainer(container.id)}
-															onOpenChange={(open) => confirmRestartContainerId = open ? container.id : null}
+															onConfirm={() => restartContainer(container.id, stackEnv)}
+															onOpenChange={(open) => confirmRestartContainerId = open ? ck : null}
 														>
 															{#snippet children({ open })}
 																<RotateCcw class="w-3.5 h-3.5 {open ? 'text-amber-500' : 'text-muted-foreground hover:text-amber-500'}" />
@@ -3230,13 +3234,13 @@
 													{#if $canAccess('containers', 'pause')}
 														<ConfirmPopover
 															localized
-															open={confirmPauseContainerId === container.id}
+															open={confirmPauseContainerId === ck}
 															action={m.confirm_action_pause()}
 															itemType={m.containers_item_container()}
 															itemName={container.service}
 															title={m.containers_list_pause()}
-															onConfirm={() => pauseContainer(container.id)}
-															onOpenChange={(open) => confirmPauseContainerId = open ? container.id : null}
+															onConfirm={() => pauseContainer(container.id, stackEnv)}
+															onOpenChange={(open) => confirmPauseContainerId = open ? ck : null}
 														>
 															{#snippet children({ open })}
 																<Pause class="w-3.5 h-3.5 {open ? 'text-amber-500' : 'text-muted-foreground hover:text-amber-500'}" />
@@ -3246,13 +3250,13 @@
 													{#if $canAccess('containers', 'stop')}
 														<ConfirmPopover
 															localized
-															open={confirmStopContainerId === container.id}
+															open={confirmStopContainerId === ck}
 															action={m.confirm_action_stop()}
 															itemType={m.containers_item_container()}
 															itemName={container.service}
 															title={m.containers_list_stop()}
-															onConfirm={() => stopContainer(container.id)}
-															onOpenChange={(open) => confirmStopContainerId = open ? container.id : null}
+															onConfirm={() => stopContainer(container.id, stackEnv)}
+															onOpenChange={(open) => confirmStopContainerId = open ? ck : null}
 														>
 															{#snippet children({ open })}
 																<Square class="w-3.5 h-3.5 {open ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}" />
@@ -3264,13 +3268,13 @@
 											{#if $canAccess('containers', 'remove')}
 												<ConfirmPopover
 													localized
-													open={confirmRemoveContainerId === container.id}
+													open={confirmRemoveContainerId === ck}
 													action={m.confirm_action_remove()}
 													itemType={m.containers_item_container()}
 													itemName={container.service}
 													title={m.containers_list_remove()}
-													onConfirm={() => removeContainer(container.id)}
-													onOpenChange={(open) => confirmRemoveContainerId = open ? container.id : null}
+													onConfirm={() => removeContainer(container.id, stackEnv)}
+													onOpenChange={(open) => confirmRemoveContainerId = open ? ck : null}
 												>
 													{#snippet children({ open })}
 														<Trash2 class="w-3.5 h-3.5 {open ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}" />
@@ -3305,8 +3309,8 @@
 											<button
 												type="button"
 												title="Start service"
-												disabled={serviceActionLoading !== null || stackActionLoading === stack.name}
-												onclick={(e) => { e.stopPropagation(); startStackService(stack.name, service.name); }}
+												disabled={serviceActionLoading !== null || stackActionLoading === keyOf(stack)}
+												onclick={(e) => { e.stopPropagation(); startStackService(stack.name, service.name, stackEnv); }}
 												class="p-1 rounded hover:bg-muted transition-colors opacity-70 hover:opacity-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
 											>
 												<Play class="w-3.5 h-3.5 text-muted-foreground hover:text-emerald-500" />
@@ -3318,7 +3322,7 @@
 				</div>
 			{:else}
 				<div class="flex flex-col items-center justify-center gap-1 py-4 text-muted-foreground text-sm">
-					{#if hasServicesToList(stack.name) && !servicesEntry}
+					{#if hasServicesToList(stack) && !servicesEntry}
 						<span class="inline-flex items-center gap-2"><Loader2 class="w-4 h-4 animate-spin" />Loading services…</span>
 					{:else}
 						<span class="inline-flex items-center gap-2"><Box class="w-4 h-4" />{m.stacks_list_no_containers()}</span>

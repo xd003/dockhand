@@ -290,6 +290,12 @@ export const GET: RequestHandler = async ({ params, url, cookies }) => {
 	}
 
 	const config = await getDockerConfig(envIdNum);
+	if (!config) {
+		return new Response(JSON.stringify({ error: envIdNum ? 'Environment not found' : 'Environment ID is required' }), {
+			status: envIdNum ? 404 : 400,
+			headers: { 'Content-Type': 'application/json' }
+		});
+	}
 
 	// Handle Hawser Edge mode separately
 	if (config.type === 'hawser-edge') {

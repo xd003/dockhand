@@ -689,8 +689,10 @@
 		}
 	});
 
-	// Start streaming when container changes and is visible
+	// Start streaming when container or environment changes and is visible
 	$effect(() => {
+		const env = envId;
+		void env;
 		if (containerId && visible && streamingEnabled) {
 			logs = [];
 			streamCarryover = '';
@@ -701,11 +703,13 @@
 		}
 	});
 
-	// A paused panel still loads the container it is switched to. Only the container and
-	// visibility are tracked, so pausing or resuming does not reload the view.
+	// A paused panel still loads the container it is switched to. Only the container,
+	// environment and visibility are tracked, so pausing or resuming does not reload the view.
 	$effect(() => {
 		const id = containerId;
+		const env = envId;
 		const shown = visible;
+		void env;
 		untrack(() => {
 			if (id && shown && !streamingEnabled) {
 				logs = [];

@@ -1070,6 +1070,10 @@
 	 * guard itself). Only meaningful for an absolute custom path.
 	 */
 	async function guardComposePersistence(composePath: string, proceed: () => void) {
+		if (!composePath.startsWith('/')) {
+			proceed();
+			return;
+		}
 		const envId = activeEnvId;
 		const probeName = mode === 'edit' ? stackName : (newStackName.trim() || 'new-stack');
 		try {
@@ -2956,7 +2960,8 @@
 	let defaultStackDir = $state<string | null>(null);
 
 	async function fetchDefaultBasePath(envId: number | null, location: string | null) {
-		const params = new URLSearchParams({ name: '__placeholder__' });
+		const placeholder = 'dockhand-placeholder';
+		const params = new URLSearchParams({ name: placeholder });
 		if (envId) params.set('env', String(envId));
 		if (location) params.set('location', location);
 		try {
@@ -2964,7 +2969,10 @@
 			if (r.ok) {
 				const data = await r.json();
 				// Extract base dir by removing the placeholder name
-				defaultStackDir = data.stackDir.replace('/__placeholder__', '');
+				const suffix = `/${placeholder}`;
+				defaultStackDir = data.stackDir.endsWith(suffix)
+					? data.stackDir.slice(0, -suffix.length)
+					: data.stackDir;
 			}
 		} catch {
 			// Ignore fetch errors
@@ -4250,7 +4258,7 @@
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2">
 				<TriangleAlert class="w-5 h-5 text-amber-500 shrink-0" />
-				{m.stacks_modal_persistence_title()}
+				{hawserFiles ? 'Verify host mounts before moving' : m.stacks_modal_persistence_title()}
 			</Dialog.Title>
 		</Dialog.Header>
 		<p class="text-sm text-muted-foreground mt-1">

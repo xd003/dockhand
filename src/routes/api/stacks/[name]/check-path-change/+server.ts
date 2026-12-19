@@ -48,19 +48,22 @@ export const POST: RequestHandler = async ({ params, request, url, cookies }) =>
 	try {
 		const body = await request.json();
 		const { newComposePath } = body;
+		const nextComposeDir =
+			typeof newComposePath === 'string' && newComposePath.startsWith('/')
+				? dirname(newComposePath)
+				: null;
 		const environment = envIdNum ? await getEnvironment(envIdNum) : null;
 		if (isHawserConnection(environment)) {
 			if (!(await getStackSource(name, envIdNum))) {
-				return json({ hasChanges: false, oldDir: null, newDir: typeof newComposePath === 'string' ? dirname(newComposePath) : null, fileCount: 0, currentComposePath: null, persistenceWarning: null });
+				return json({ hasChanges: false, oldDir: null, newDir: nextComposeDir, fileCount: 0, currentComposePath: null, persistenceWarning: null });
 			}
 			await ensureHawserStackFilesReady(name, envIdNum!);
 			const files = await hawserStackFiles(envIdNum!, name);
 			const binding = await files.binding();
 			const oldDir = binding.root;
-			const nextDir = typeof newComposePath === 'string' ? dirname(newComposePath) : null;
-			const moved = !!nextDir && nextDir !== oldDir;
+			const moved = !!nextComposeDir && nextComposeDir !== oldDir;
 			return json({
-				hasChanges: moved, oldDir, newDir: nextDir,
+				hasChanges: moved, oldDir, newDir: nextComposeDir,
 				fileCount: moved ? (await files.list()).length : 0,
 				currentComposePath: (await getStackSource(name, envIdNum))?.composePath || join(oldDir, binding.composeFileNames[0] || 'compose.yaml'),
 				persistenceWarning: moved ? 'Moving a Hawser stack can change relative bind-mount paths; verify host mounts before deploying.' : null
@@ -94,7 +97,7 @@ export const POST: RequestHandler = async ({ params, request, url, cookies }) =>
 		}
 
 		// Determine new directory
-		const newDir = newComposePath ? dirname(newComposePath) : null;
+		const newDir = nextComposeDir;
 
 		// Check if directories are different and old directory exists with files
 		let hasChanges = false;

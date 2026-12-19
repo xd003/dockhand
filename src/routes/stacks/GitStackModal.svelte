@@ -11,7 +11,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import { Input } from '$lib/components/ui/input';
 	import { TogglePill } from '$lib/components/ui/toggle-pill';
-	import { Loader2, GitBranch, RefreshCw, Webhook, Rocket, RefreshCcw, Copy, Check, XCircle, FolderGit2, Github, Key, KeyRound, Lock, FileText, HelpCircle, GripVertical, X, Hammer, ArrowDownToLine, Zap, FolderOpen, Ban, TriangleAlert, Settings2, Archive, History, EllipsisVertical, GitFork, ArrowUp, ArrowDown, Code, GitGraph, ListChecks } from 'lucide-svelte';
+	import { Loader2, GitBranch, RefreshCw, Webhook, Rocket, RefreshCcw, Copy, Check, XCircle, FolderGit2, Key, KeyRound, Lock, FileText, HelpCircle, GripVertical, X, Hammer, ArrowDownToLine, Zap, FolderOpen, Ban, TriangleAlert, Settings2, Archive, History, EllipsisVertical, GitFork, ArrowUp, ArrowDown, Code, GitGraph, ListChecks } from 'lucide-svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { page } from '$app/stores'; // BETA GATE: backups feature flag
 	import BackupPanel from '../containers/BackupPanel.svelte';
@@ -28,6 +28,7 @@
 	import { classifyMarker, classifyOptionalMarker } from '$lib/utils/invault-markers';
 	import { probeProviderKeys, providerProbeInput } from '$lib/utils/provider-probe';
 	import BranchCombobox from './BranchCombobox.svelte';
+	import RepositoryCombobox from './RepositoryCombobox.svelte';
 	import IconPickerModal from './IconPickerModal.svelte';
 	import ComposeOutputModal from './ComposeOutputModal.svelte';
 	import StackIcon from '$lib/components/StackIcon.svelte';
@@ -2276,48 +2277,16 @@
 					</div>
 
 					{#if formRepoMode === 'existing'}
-						<Select.Root
-							type="single"
-							value={formRepositoryId?.toString() ?? ''}
-							onValueChange={(v) => { clearPreviewState(); formRepositoryId = v ? parseInt(v) : null; errors.repository = undefined; }}
-						>
-							<Select.Trigger class="w-full {errors.repository ? 'border-destructive' : ''}">
-								{#if selectedRepo}
-									{@const repoPath = selectedRepo.url.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')}
-									<div class="flex items-center gap-2 text-left">
-										{#if selectedRepo.url.includes('github.com')}
-											<Github class="w-4 h-4 shrink-0 text-muted-foreground" />
-										{:else}
-											<FolderGit2 class="w-4 h-4 shrink-0 text-muted-foreground" />
-										{/if}
-										<span class="truncate">{selectedRepo.name}</span>
-										<span class="text-muted-foreground text-xs truncate hidden sm:inline">({repoPath})</span>
-									</div>
-								{:else}
-									<span class="text-muted-foreground">{m.stacks_git_select_repository_placeholder()}</span>
-								{/if}
-							</Select.Trigger>
-							<Select.Content>
-								{#each repositories as repo}
-									{@const repoPath = repo.url.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')}
-									<Select.Item value={repo.id.toString()} label={repo.name}>
-										<div class="flex items-center gap-2">
-											{#if repo.url.includes('github.com')}
-												<Github class="w-4 h-4 shrink-0 text-muted-foreground" />
-											{:else}
-												<FolderGit2 class="w-4 h-4 shrink-0 text-muted-foreground" />
-											{/if}
-											<span>{repo.name}</span>
-											<span class="text-muted-foreground text-xs">- {repoPath}</span>
-											<span class="text-muted-foreground text-xs flex items-center gap-1">
-												<GitBranch class="w-3 h-3" />
-												{repo.branch}
-											</span>
-										</div>
-									</Select.Item>
-								{/each}
-							</Select.Content>
-						</Select.Root>
+						<RepositoryCombobox
+							value={formRepositoryId}
+							{repositories}
+							error={Boolean(errors.repository)}
+							onchange={(repoId) => {
+								clearPreviewState();
+								formRepositoryId = repoId;
+								errors.repository = undefined;
+							}}
+						/>
 						{#if errors.repository}
 							<p class="text-xs text-destructive">{errors.repository}</p>
 						{:else if repositories.length === 0}

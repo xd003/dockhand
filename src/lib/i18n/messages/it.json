@@ -2845,6 +2845,8 @@
 	"stacks_git_repo_mode_existing": "Seleziona esistente",
 	"stacks_git_repo_mode_new": "Aggiungi nuovo",
 	"stacks_git_select_repository_placeholder": "Seleziona un repository...",
+	"stacks_git_repository_search_placeholder": "Cerca repository...",
+	"stacks_git_repository_empty": "Nessun repository trovato.",
 	"stacks_git_no_repositories": "Nessun repository configurato. Clicca \"Aggiungi nuovo\" per aggiungerne uno.",
 	"stacks_git_branch": "Branch",
 	"stacks_git_branch_repo_default": "Branch predefinito del repository ({branch})",

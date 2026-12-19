@@ -2791,6 +2791,8 @@
 	"stacks_git_repo_mode_existing": "Bestaande selecteren",
 	"stacks_git_repo_mode_new": "Nieuwe toevoegen",
 	"stacks_git_select_repository_placeholder": "Selecteer een repository...",
+	"stacks_git_repository_search_placeholder": "Repositories zoeken...",
+	"stacks_git_repository_empty": "Geen repositories gevonden.",
 	"stacks_git_no_repositories": "Geen repositories geconfigureerd. Klik op \"Nieuwe toevoegen\" om er een toe te voegen.",
 	"stacks_git_branch": "Branch",
 	"stacks_git_branch_repo_default": "Repository-standaard ({branch})",
